@@ -1,0 +1,83 @@
+"""Configuration chargée depuis l'environnement (.env)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # --- Flux Open Data (transport.data.gouv.fr) ---
+    gtfs_static_url: str = Field(
+        default="https://transport.data.gouv.fr/resources/gtfs_setram_lmm_auto.zip",
+        description="URL de l'archive GTFS statique SETRAM",
+    )
+    gtfs_rt_vehicle_positions_url: str = ""
+    gtfs_rt_trip_updates_url: str = ""
+    gtfs_rt_alerts_url: str = ""
+
+    # --- Ingestion ---
+    rt_poll_interval_s: float = 15.0
+    alerts_poll_interval_s: float = 60.0
+    http_timeout_s: float = 5.0
+    cache_ttl_s: float = 12.0
+    stale_after_s: float = 120.0
+    static_refresh_hour: int = 4  # heure locale de vérification quotidienne du GTFS statique
+    timezone: str = "Europe/Paris"
+
+    # --- Stockage ---
+    data_dir: Path = Path("./data")
+
+    # --- Démo / développement ---
+    demo_mode: bool = Field(
+        default=False,
+        description="Génère un réseau et des véhicules simulés (aucun appel externe)",
+    )
+
+    # --- Sécurité ---
+    cors_origins: list[str] = ["http://localhost:5173"]
+    rate_limit: str = "60/minute"
+    api_access_token: str | None = None
+    trust_proxy_headers: bool = False
+
+    # --- Logs ---
+    log_level: str = "INFO"
+    log_file: Path | None = None
+
+    # --- Zone de validation : bounding box Le Mans Métropole (lat/lon) ---
+    bbox_min_lat: float = 47.90
+    bbox_max_lat: float = 48.12
+    bbox_min_lon: float = 0.05
+    bbox_max_lon: float = 0.35
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, v: object) -> object:
+        if isinstance(v, str) and not v.strip().startswith("["):
+            return [o.strip() for o in v.split(",") if o.strip()]
+        return v
+
+    @field_validator("api_access_token", mode="before")
+    @classmethod
+    def _empty_token(cls, v: object) -> object:
+        return v or None
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "gtfs.sqlite"
+
+    def in_bbox(self, lat: float, lon: float) -> bool:
+        return (
+            self.bbox_min_lat <= lat <= self.bbox_max_lat
+            and self.bbox_min_lon <= lon <= self.bbox_max_lon
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

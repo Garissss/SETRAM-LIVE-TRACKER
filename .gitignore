@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dev-dist/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+backend/data/
+*.sqlite
+*.sqlite-*
+.env
+*.log
