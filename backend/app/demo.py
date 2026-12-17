@@ -54,14 +54,14 @@ STOP_SPACING_M = 480
 
 def _densify(waypoints: list[tuple[float, float]], step_m: float = 40.0) -> Polyline:
     lats, lons = [], []
-    for (a_lat, a_lon), (b_lat, b_lon) in zip(waypoints, waypoints[1:]):
+    for seg, ((a_lat, a_lon), (b_lat, b_lon)) in enumerate(zip(waypoints, waypoints[1:])):
         n = max(1, int(haversine_m(a_lat, a_lon, b_lat, b_lon) / step_m))
         for k in range(n):
             t = k / n
             # légère sinuosité pour un tracé moins rectiligne
-            bend = math.sin(t * math.pi) * 0.0006 * (1 if len(lats) % 2 else -1)
-            lats.append(a_lat + t * (b_lat - a_lat) + bend * (b_lon - a_lon) * 4)
-            lons.append(a_lon + t * (b_lon - a_lon) - bend * (b_lat - a_lat) * 4)
+            bend = math.sin(t * math.pi) * 0.012 * (1 if seg % 2 else -1)
+            lats.append(a_lat + t * (b_lat - a_lat) + bend * (b_lon - a_lon))
+            lons.append(a_lon + t * (b_lon - a_lon) - bend * (b_lat - a_lat))
     lats.append(waypoints[-1][0])
     lons.append(waypoints[-1][1])
     return Polyline(lats, lons)

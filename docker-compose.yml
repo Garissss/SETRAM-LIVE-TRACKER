@@ -1,0 +1,74 @@
+name: setram-live-tracker
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATA_DIR: /app/data
+      TRUST_PROXY_HEADERS: "true"
+      CORS_ORIGINS: https://${DOMAIN}
+    volumes:
+      - gtfs_data:/app/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: *logging
+    networks: [internal]
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_MAP_STYLE_LIGHT: ${VITE_MAP_STYLE_LIGHT:-}
+        VITE_MAP_STYLE_DARK: ${VITE_MAP_STYLE_DARK:-}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp, /var/cache/nginx]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: *logging
+    networks: [internal]
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Définissez DOMAIN dans .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [backend, frontend]
+    restart: unless-stopped
+    logging: *logging
+    networks: [internal]
+
+  # Optionnel : stockage partagé du rate limiting (RATE_LIMIT_STORAGE_URI=redis://redis:6379)
+  redis:
+    image: redis:7-alpine
+    profiles: [redis]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    restart: unless-stopped
+    logging: *logging
+    networks: [internal]
+
+volumes:
+  gtfs_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:

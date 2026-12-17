@@ -249,3 +249,28 @@ def test_static_reimport_is_idempotent(client, source):
     engine = client.app.state.engine
     assert asyncio.run(engine.refresh_static()) is False  # même hash : pas de réimport
     assert asyncio.run(engine.refresh_static(force=True)) is True
+
+
+def test_geocode_proxy(tmp_path, source):
+    import httpx
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from tests.conftest import make_settings
+
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["q"] = request.url.params["q"]
+        return httpx.Response(200, json={"features": [
+            {"geometry": {"coordinates": [0.1985, 48.0072]}, "properties": {"label": "1 Place de la République 72000 Le Mans", "type": "housenumber"}},
+            {"geometry": {"coordinates": [2.35, 48.85]}, "properties": {"label": "Paris", "type": "municipality"}},
+        ]})
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    app = create_app(make_settings(tmp_path), source=source, background=False, http_client=http)
+    with TestClient(app) as c:
+        res = c.get("/api/geocode", params={"q": "place de la république"}).json()
+        assert seen["q"] == "place de la république"
+        assert [r["label"] for r in res] == ["1 Place de la République 72000 Le Mans"]  # hors zone filtré
+        assert c.get("/api/geocode", params={"q": "ab"}).status_code == 422

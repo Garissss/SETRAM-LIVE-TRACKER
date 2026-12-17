@@ -10,3 +10,4 @@ backend/data/
 *.sqlite-*
 .env
 *.log
+*.tsbuildinfo

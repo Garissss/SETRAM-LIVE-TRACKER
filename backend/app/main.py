@@ -10,6 +10,8 @@ from collections import Counter
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
+import httpx
+
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -205,6 +207,42 @@ def build_router() -> APIRouter:
             raise HTTPException(404, "Course, arrêt ou ligne inconnu")
         return res
 
+    @r.get("/geocode", tags=["réseau"])
+    async def geocode(request: Request, q: str = Query(..., min_length=3, max_length=100)) -> list[dict[str, Any]]:
+        """Recherche d'adresse (BAN) limitée à Le Mans Métropole. Requêtes ni stockées ni journalisées."""
+        settings: Settings = request.app.state.settings
+        if not settings.geocoder_enabled:
+            return []
+        key = _fold(q.strip())
+        cache: dict = request.app.state.geocode_cache
+        if key in cache:
+            return cache[key]
+        client = request.app.state.http
+        lat = (settings.bbox_min_lat + settings.bbox_max_lat) / 2
+        lon = (settings.bbox_min_lon + settings.bbox_max_lon) / 2
+        try:
+            resp = await client.get(
+                settings.geocoder_url,
+                params={"q": q, "limit": 8, "lat": f"{lat:.4f}", "lon": f"{lon:.4f}", "index": "address"},
+            )
+            resp.raise_for_status()
+            features = resp.json().get("features", [])
+        except Exception:
+            raise HTTPException(502, "Service d'adresses indisponible") from None
+        out = []
+        for f in features:
+            try:
+                f_lon, f_lat = f["geometry"]["coordinates"][:2]
+                props = f.get("properties", {})
+            except (KeyError, TypeError, ValueError):
+                continue
+            if settings.in_bbox(f_lat, f_lon):
+                out.append({"label": str(props.get("label", ""))[:200], "lat": f_lat, "lon": f_lon, "kind": props.get("type")})
+        if len(cache) > 500:
+            cache.clear()
+        cache[key] = out[:5]
+        return out[:5]
+
     @r.get("/alerts", tags=["temps réel"])
     async def alerts(engine: EngineDep, routes: str | None = Query(None, max_length=2000)) -> list[dict[str, Any]]:
         return engine.alerts(parse_routes(routes))
@@ -266,7 +304,12 @@ def _route_geojson(engine: Engine, route_id: str) -> dict[str, Any]:
     return {"type": "FeatureCollection", "features": features}
 
 
-def create_app(settings: Settings | None = None, source: FeedSource | None = None, background: bool = True) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    source: FeedSource | None = None,
+    background: bool = True,
+    http_client: httpx.AsyncClient | None = None,
+) -> FastAPI:
     settings = settings or get_settings()
     setup_logging(settings.log_level, settings.log_file)
 
@@ -298,6 +341,7 @@ def create_app(settings: Settings | None = None, source: FeedSource | None = Non
         app.state.engine = engine
         yield
         await engine.stop()
+        await app.state.http.aclose()
 
     app = FastAPI(
         title="SETRAM Live Tracker API",
@@ -309,6 +353,10 @@ def create_app(settings: Settings | None = None, source: FeedSource | None = Non
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.http = http_client or httpx.AsyncClient(
+        timeout=httpx.Timeout(settings.http_timeout_s), headers={"User-Agent": "setram-live-tracker/1.1"}
+    )
+    app.state.geocode_cache = {}
     app.include_router(build_router())
 
     ws_counts: Counter = Counter()
@@ -377,7 +425,12 @@ def create_app(settings: Settings | None = None, source: FeedSource | None = Non
 
     # Ordre : le dernier ajouté est le plus externe.
     app.add_middleware(AccessTokenMiddleware, token=settings.api_access_token)
-    app.add_middleware(RateLimitMiddleware, rate=settings.rate_limit, trust_proxy=settings.trust_proxy_headers)
+    app.add_middleware(
+        RateLimitMiddleware,
+        rate=settings.rate_limit,
+        trust_proxy=settings.trust_proxy_headers,
+        storage_uri=settings.rate_limit_storage_uri,
+    )
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(
         CORSMiddleware,

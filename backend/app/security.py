@@ -6,7 +6,7 @@ import hmac
 import time
 
 from limits import parse as parse_limit
-from limits.storage import MemoryStorage
+from limits.storage import storage_from_string
 from limits.strategies import MovingWindowRateLimiter
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -102,10 +102,10 @@ class RateLimitMiddleware:
 
     EXEMPT = {"/api/health"}
 
-    def __init__(self, app: ASGIApp, rate: str, trust_proxy: bool = False) -> None:
+    def __init__(self, app: ASGIApp, rate: str, trust_proxy: bool = False, storage_uri: str = "memory://") -> None:
         self.app = app
         self.item = parse_limit(rate)
-        self.limiter = MovingWindowRateLimiter(MemoryStorage())
+        self.limiter = MovingWindowRateLimiter(storage_from_string(storage_uri))
         self.trust_proxy = trust_proxy
 
     async def __call__(self, scope, receive, send) -> None:

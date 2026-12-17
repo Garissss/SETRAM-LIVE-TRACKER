@@ -243,6 +243,8 @@ class HttpFeedSource:
         return resp.content
 
     async def fetch_static(self, etag: str | None) -> tuple[bytes | None, str | None]:
+        if not self.static_url:
+            raise RuntimeError("GTFS_STATIC_URL non configurée (ou activez DEMO_MODE=true)")
         headers = {"If-None-Match": etag} if etag else {}
         resp = await self._client.get(self.static_url, headers=headers, timeout=self._static_timeout)
         if resp.status_code == 304:

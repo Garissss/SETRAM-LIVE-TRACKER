@@ -130,3 +130,15 @@ def test_transfer_status():
     assert an.transfer_status(None) == an.TransferStatus.INCONNUE
     assert an.walking_time_s(0) == 60
     assert an.walking_time_s(300) == pytest.approx(325)
+
+
+def test_settings_parse_env_lists(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("CORS_ORIGINS", "https://a.example, https://b.example")
+    monkeypatch.setenv("API_ACCESS_TOKEN", "")
+    s = Settings(_env_file=None)
+    assert s.cors_origins == ["https://a.example", "https://b.example"]
+    assert s.api_access_token is None
+    monkeypatch.setenv("CORS_ORIGINS", '["https://c.example"]')
+    assert Settings(_env_file=None).cors_origins == ["https://c.example"]

@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import Annotated
+
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     # --- Flux Open Data (transport.data.gouv.fr) ---
-    gtfs_static_url: str = Field(
-        default="https://transport.data.gouv.fr/resources/gtfs_setram_lmm_auto.zip",
-        description="URL de l'archive GTFS statique SETRAM",
-    )
+    # URLs à copier depuis la fiche du jeu de données SETRAM sur transport.data.gouv.fr
+    gtfs_static_url: str = Field(default="", description="URL de l'archive GTFS statique (gtfs_setram_lmm_auto.zip)")
     gtfs_rt_vehicle_positions_url: str = ""
     gtfs_rt_trip_updates_url: str = ""
     gtfs_rt_alerts_url: str = ""
@@ -30,6 +31,10 @@ class Settings(BaseSettings):
     static_refresh_hour: int = 4  # heure locale de vérification quotidienne du GTFS statique
     timezone: str = "Europe/Paris"
 
+    # --- Géocodage d'adresses (Base Adresse Nationale / Géoplateforme IGN) ---
+    geocoder_url: str = "https://data.geopf.fr/geocodage/search"
+    geocoder_enabled: bool = True
+
     # --- Stockage ---
     data_dir: Path = Path("./data")
 
@@ -40,8 +45,9 @@ class Settings(BaseSettings):
     )
 
     # --- Sécurité ---
-    cors_origins: list[str] = ["http://localhost:5173"]
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     rate_limit: str = "60/minute"
+    rate_limit_storage_uri: str = "memory://"  # ex. redis://redis:6379 pour plusieurs workers
     api_access_token: str | None = None
     trust_proxy_headers: bool = False
 
@@ -58,7 +64,9 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, v: object) -> object:
-        if isinstance(v, str) and not v.strip().startswith("["):
+        if isinstance(v, str):
+            if v.strip().startswith("["):
+                return json.loads(v)
             return [o.strip() for o in v.split(",") if o.strip()]
         return v
 

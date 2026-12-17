@@ -1,0 +1,119 @@
+# SETRAM Live Tracker
+
+Suivi en temps réel des bus et tramways SETRAM (Le Mans Métropole) : position exacte des véhicules, vitesse, ponctualité, prochains passages théoriques vs réels, correspondances et compte à rebours « Pars maintenant ».
+
+- **Backend** : Python 3.12 · FastAPI · GTFS / GTFS-RT · SQLite (WAL) · WebSocket
+- **Frontend** : React · TypeScript · Vite · Tailwind CSS · MapLibre GL JS · PWA installable et utilisable hors ligne
+- **Déploiement** : Docker Compose · Caddy (HTTPS automatique, TLS 1.3)
+
+---
+
+## Démarrage rapide (mode démo, sans accès aux flux)
+
+Le mode démo génère un réseau **fictif** autour du Mans (2 trams, 3 bus) et simule les flux GTFS-RT : retards, avances, bouchons, courses supprimées et bus sans GPS. Un badge « DÉMO · données simulées » est affiché dans l'interface.
+
+```bash
+# Backend
+cd backend
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+DEMO_MODE=true uvicorn --factory app.main:create_app --reload --port 8000
+
+# Frontend (autre terminal)
+cd frontend
+npm ci
+npm run dev            # http://localhost:5173 (proxy /api et /ws vers :8000)
+```
+
+Documentation interactive de l'API : http://localhost:8000/api/docs
+
+## Mise en production
+
+1. Copier `.env.example` en `.env` puis renseigner :
+   - `DOMAIN` (et `ACME_EMAIL`) ;
+   - les URLs des flux SETRAM, à copier depuis la fiche du jeu de données sur transport.data.gouv.fr : `GTFS_STATIC_URL` (archive `gtfs_setram_lmm_auto.zip`), `GTFS_RT_VEHICLE_POSITIONS_URL`, `GTFS_RT_TRIP_UPDATES_URL`, `GTFS_RT_ALERTS_URL`.
+2. `docker compose up -d --build`
+
+Caddy obtient le certificat Let's Encrypt, n'accepte que TLS 1.3 et sert le frontend, `/api/*` et `/ws/*`. Le backend et le frontend ne sont pas exposés directement.
+
+Option : `docker compose --profile redis up -d` avec `RATE_LIMIT_STORAGE_URI=redis://redis:6379` pour partager la limitation de débit entre plusieurs instances.
+
+Supervision : `GET /api/health` (compatible Uptime Kuma) renvoie `status` = `ok` | `degraded` | `error`, l'âge du cache et la date d'import du GTFS statique.
+
+## Architecture
+
+```
+navigateur (PWA) ──HTTPS/WSS──► Caddy ──► frontend (nginx, fichiers statiques)
+                                    └───► backend FastAPI ──(timeout 5 s, cache 12 s)──► transport.data.gouv.fr
+                                              │
+                                              ├─ SQLite WAL : GTFS statique (import atomique, vérification quotidienne à 04:00 via ETag + SHA-256)
+                                              └─ mémoire : positions, prévisions, alertes, historique court des véhicules
+```
+
+Le navigateur n'appelle jamais les serveurs Open Data : tout passe par le backend, qui interroge `VehiclePosition` et `TripUpdate` toutes les 15 s et `Alert` toutes les 60 s, puis pousse les mises à jour par WebSocket. Le client se replie automatiquement sur un polling REST si le WebSocket tombe.
+
+### Moteur d'analyse (`backend/app/analysis.py`, `engine.py`)
+
+| Fonction | Implémentation |
+|---|---|
+| Vitesse | champ `speed` × 3,6 sinon Haversine / Δt ; moyenne glissante des 3 derniers points ; sauts GPS > 110 km/h ignorés |
+| État | `EN_MOUVEMENT` (> 5 km/h), `ARRET_COMMERCIAL` (≤ 5 km/h à moins de 40 m d'un arrêt), `RALENTI` (lent hors arrêt < 60 s), `IMMOBILISE_TRAFIC` (> 60 s) |
+| Snapping | projection sur `shapes.txt` dans une fenêtre autour de la dernière position (évite les sauts de branche sur les boucles) ; hors tracé > 120 m = déviation |
+| Retard | `TripUpdate` en priorité (retard propagé selon la sémantique GTFS-RT), sinon calcul par la position curviligne interpolée entre arrêts |
+| ETA hybride | 70 % officiel / 30 % calcul « maison » (vitesse réelle + temps d'arrêt moyen) sur l'horizon proche ; sinon moyenne « théorique + retard » / calcul maison ; jamais dans le passé, toujours croissante |
+| Couleurs | bleu < −30 s · vert −30 s à +1 min 30 · orange jusqu'à +4 min · rouge au-delà ou immobilisé |
+| Bus fantômes | course théoriquement en cours sans position GPS → « Données GPS non reçues » ; `CANCELED` → « Course supprimée » |
+| Correspondances | arrivée estimée + temps de marche (≥ 60 s) comparés au départ estimé : assurée (≥ 2 min), tendue, ratée (+ passage suivant proposé) |
+
+### Mode dégradé
+
+Si un flux échoue (timeout 5 s, erreur HTTP, protobuf invalide), la dernière donnée valide reste servie avec `last_updated`. Au-delà de 2 minutes, l'API bascule sur les horaires théoriques (`degraded: true`, statut GPS `theoretical`) et l'interface affiche un bandeau. Les coordonnées hors de la zone de Le Mans Métropole et les horodatages dans le futur sont filtrés.
+
+## API
+
+| Méthode | Endpoint | Description |
+|---|---|---|
+| GET | `/api/health` | État du serveur, âge du cache, date d'import du GTFS statique |
+| GET | `/api/routes` | Lignes (couleurs officielles, mode, terminus par sens) |
+| GET | `/api/routes/{route_id}/shape` | GeoJSON des tracés et arrêts ordonnés par sens |
+| GET | `/api/network?routes=` | Tous les tracés en une requête (mis en cache hors ligne) |
+| GET | `/api/vehicles?routes=T1,T2` | Véhicules actifs (position, cap, vitesse, état, retard, PMR, âge GPS) |
+| GET | `/api/vehicles/{vehicle_id}` | Détail + 5 prochains arrêts (théorique, SETRAM, estimé, attente) |
+| GET | `/api/stops?bbox=minLon,minLat,maxLon,maxLat` | Arrêts de la zone visible (PMR) |
+| GET | `/api/stops/search?q=` · `/api/stops/{id}` | Recherche (insensible aux accents) et fiche d'arrêt |
+| GET | `/api/stops/{stop_id}/departures` | Prochains passages groupés par ligne/sens, statut GPS / fantôme / supprimé |
+| GET | `/api/transfers/check?from_trip_id=&to_stop_id=&to_route_id=` | Évaluation d'une correspondance |
+| GET | `/api/alerts?routes=` | Perturbations actives (GTFS-RT Alert, texte FR) |
+| GET | `/api/trips/ghosts?routes=` | Courses sans GPS ou supprimées |
+| GET | `/api/geocode?q=` | Adresses (Base Adresse Nationale), limitées à la métropole |
+| WS | `/ws/live?routes=T1,T2` | Positions poussées à chaque rafraîchissement ; `{"routes": [...]}` change le filtre sans reconnexion |
+
+## Interface
+
+- **Zone du pouce** : barre d'onglets (Lignes, Rechercher, Favoris, Ma position) et tiroir coulissant en bas ; rien de critique en haut. Sur ordinateur, panneau latéral.
+- **Coup d'œil** : le tiroir replié affiche le compte à rebours du trajet actif ou du premier favori (« Pars maintenant », « Départ dans 03:15 », « Trop tard, vise le suivant dans 11 min »).
+- **Carte** : tracés aux couleurs des lignes (lignes non sélectionnées estompées), icônes tram (carré) / bus (rond) avec flèche orientée selon le cap et anneau coloré selon le retard ; glissement continu le long du tracé entre deux mises à jour ; noms d'arrêts secondaires masqués aux faibles zooms.
+- **Filtres** : multi-sélection de lignes, « Tout afficher / Tout masquer / Trams uniquement / Mes favoris », filtre par sens.
+- **Domicile-travail** : profils (arrêt, lignes, direction, jours, plage horaire, temps de marche) qui ouvrent automatiquement la bonne fiche.
+- **Alertes** : notification locale quand le bus suivi est à moins de 3 min ou 500 m de l'arrêt ; correspondances surveillées ; bandeau perturbations filtré sur les lignes affichées.
+- Chiffres tabulaires partout, thème clair/sombre automatique (sélecteur manuel), respect de `prefers-reduced-motion`.
+
+## Sécurité et confidentialité
+
+- HTTPS obligatoire (TLS 1.3) et WSS via Caddy ; HSTS, CSP stricte (aucun script inline), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`.
+- CORS limité à l'origine exacte du frontend ; WebSocket refusé depuis toute autre origine.
+- Limitation à 60 requêtes/min par IP sur l'API REST (configurable), 6 WebSocket simultanés par IP.
+- Paramètres validés (Pydantic, motifs d'identifiants), requêtes SQL paramétrées, base ouverte en lecture seule.
+- Mode privé : `API_ACCESS_TOKEN` protège l'API et le WebSocket (comparaison à temps constant).
+- **Aucune donnée personnelle** : la position de l'utilisateur reste sur l'appareil (arrêts proches et temps de marche calculés localement), pas de journal d'accès (ni IP ni requête), pas de cookie ni d'analytics. Favoris et trajets sont stockés dans le `localStorage`.
+
+## Tests
+
+```bash
+cd backend && pytest                 # 53 tests : analyse, API, mode dégradé, sécurité, WebSocket
+cd frontend && npm test && npm run typecheck
+```
+
+## Licence des données
+
+Données GTFS SETRAM issues de transport.data.gouv.fr (licence ODbL), créditées dans l’attribution de la carte. Fond de carte : © OpenStreetMap contributors, © CARTO.
