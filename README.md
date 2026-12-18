@@ -35,7 +35,9 @@ npm run dev            # http://localhost:5173 (proxy /api et /ws vers :8000)
 
 Particularité du flux SETRAM : le champ `position.speed` est publié en **km/h** (la norme prévoit des m/s) ; `RT_SPEED_UNIT=kmh` (défaut) le prend en compte.
 
-Autre particularité : dans `shapes.txt`, les tracés de **T1 et T2 relient les stations en ligne droite** (segments jusqu'à 700 m), si bien que les rames coupaient à travers les immeubles. Au chargement, le backend les recale sur les vraies voies de tram OpenStreetMap (`backend/app/data/osm_tram_tracks.json`, 27 Ko, ODbL) : plus court chemin sur le graphe des voies entre deux arrêts consécutifs, avec repli sur le segment d'origine si un tronçon ne peut être recalé. Le fichier se régénère avec `python scripts/build_tram_tracks.py` (à faire seulement si le réseau de tram change). Les tracés de bus publiés sont détaillés et utilisés tels quels.
+Autre particularité : dans `shapes.txt`, les tracés de **T1 et T2 relient les stations en ligne droite** (segments jusqu'à 700 m), si bien que les rames coupaient à travers les immeubles. Au chargement, le backend les recale sur les vraies voies de tram OpenStreetMap (`backend/app/data/osm_tram_tracks.json`, 27 Ko, ODbL) : plus court chemin sur le graphe des voies entre deux arrêts consécutifs, avec repli sur le segment d'origine si un tronçon ne peut être recalé. Le fichier se régénère avec `python scripts/build_tram_tracks.py` (à faire seulement si le réseau de tram change). Les tracés de bus publiés sont utilisés tels quels (simplifiés à 1 m près pour alléger la carte, écart invisible). Une ligne **sans tracé officiel** (ex. FLEXSOIR, transport à la demande) n'est pas dessinée : aucun tracé n'est inventé ; ses véhicules restent affichés à leur position GPS.
+
+Contrôle de fidélité (décembre 2026, comparaison avec la voirie OpenStreetMap, un point tous les 10 m) : tracés de tram affichés 100 % sur les voies (contre 72–81 % pour les tracés officiels schématiques) ; 153 tracés de bus sur 155 sans aucun passage de plus de 50 m hors voirie. Exception connue dans les données SETRAM : la ligne scolaire 161 (tracés 1610007/1610008) contient un segment droit d'environ 1 km à travers le quartier du Cadran.
 
 ### Mode démo (sans accès aux flux)
 
@@ -131,7 +133,7 @@ Si un flux échoue (timeout 5 s, erreur HTTP, protobuf invalide), la dernière d
 ## Tests
 
 ```bash
-cd backend && pytest                 # 60 tests : analyse, API, mode dégradé, sécurité, WebSocket
+cd backend && pytest                 # 61 tests : analyse, API, mode dégradé, sécurité, WebSocket
 cd frontend && npm test && npm run typecheck
 ```
 

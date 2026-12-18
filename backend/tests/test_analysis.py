@@ -181,3 +181,27 @@ def test_simplify_keeps_shape_and_length():
     assert len(slat) == 3
     assert (slat[1], slon[1]) == (48.0, 0.2 + 0.00004 * 100)
     assert Polyline(slat, slon).cum[-1] == pytest.approx(Polyline(lats, lons).cum[-1], rel=1e-6)
+
+
+def test_no_invented_shape_without_official_one(scenario, tmp_path):
+    """Une ligne sans tracé officiel (shapes.txt) n'est pas dessinée : aucun tracé « arrêt à arrêt » inventé."""
+    import io
+    import zipfile
+    from zoneinfo import ZoneInfo
+
+    from app.gtfs_static import StaticGTFS, import_zip_to_sqlite
+
+    src = zipfile.ZipFile(io.BytesIO(scenario.gtfs_zip()))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as out:
+        for name in src.namelist():
+            data = src.read(name).decode()
+            if name == "shapes.txt":  # on retire le tracé officiel de la ligne B5
+                data = "\n".join(l for l in data.splitlines() if not l.startswith("SH_B5"))
+            out.writestr(name, data)
+    db = tmp_path / "g.sqlite"
+    import_zip_to_sqlite(buf.getvalue(), db)
+    g = StaticGTFS.load(db, ZoneInfo("Europe/Paris"), tracks_path=None)
+    assert "B5" not in g.route_shapes and "T1" in g.route_shapes
+    assert all(t.shape_id is None for t in g.trips.values() if t.route_id == "B5")
+    assert g.departures_at_stop  # la ligne reste exploitable (horaires, passages)

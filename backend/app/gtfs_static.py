@@ -333,17 +333,11 @@ class StaticGTFS:
             if len(lats) < len(sh.lats):
                 g.shapes[sid] = Polyline(lats, lons)
 
-        # Tracés synthétiques si shapes.txt est absent
+        # Pas de tracé inventé : une course sans tracé officiel (ex. FLEXSOIR, transport à la demande)
+        # n'est pas dessinée ; ses véhicules restent affichés à leur position GPS.
         for t in g.trips.values():
-            if not t.shape_id or t.shape_id not in g.shapes:
-                synthetic = f"__stops__{t.route_id}_{t.direction_id}"
-                if synthetic not in g.shapes:
-                    seq = g.route_stops.get(t.route_id, {}).get(t.direction_id, [])
-                    coords = [(g.stops[s].lat, g.stops[s].lon) for s in seq if s in g.stops]
-                    if len(coords) >= 2:
-                        g.shapes[synthetic] = Polyline([c[0] for c in coords], [c[1] for c in coords])
-                if synthetic in g.shapes:
-                    t.shape_id = synthetic
+            if t.shape_id and t.shape_id not in g.shapes:
+                t.shape_id = None
             if t.shape_id:
                 g.route_shapes.setdefault(t.route_id, set()).add(t.shape_id)
 
