@@ -26,6 +26,7 @@ from .security import (
     AccessTokenMiddleware,
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
+    client_ip,
     extract_token,
     token_matches,
 )
@@ -375,17 +376,21 @@ def create_app(
     app.include_router(build_router())
 
     ws_counts: Counter = Counter()
+    origin_re = re.compile(settings.cors_origin_regex) if settings.cors_origin_regex else None
+
+    def origin_allowed(origin: str) -> bool:
+        return origin in settings.cors_origins or bool(origin_re and origin_re.fullmatch(origin))
 
     @app.websocket("/ws/live")
     async def ws_live(websocket: WebSocket) -> None:
         origin = websocket.headers.get("origin")
-        if origin and origin not in settings.cors_origins:
+        if origin and not origin_allowed(origin):
             await websocket.close(code=4403)
             return
         if not token_matches(settings.api_access_token, extract_token(websocket.headers, websocket.query_params)):
             await websocket.close(code=4401)
             return
-        ip = websocket.client.host if websocket.client else "?"
+        ip = client_ip(websocket.scope, settings.trust_proxy_headers)
         if ws_counts[ip] >= 6:
             await websocket.close(code=4429)
             return
@@ -450,6 +455,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        allow_origin_regex=settings.cors_origin_regex,
         allow_credentials=False,
         allow_methods=["GET"],
         allow_headers=["Authorization", "X-API-Token"],

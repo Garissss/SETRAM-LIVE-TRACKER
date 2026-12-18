@@ -228,6 +228,22 @@ def test_websocket_rejects_foreign_origin(client):
             ws.receive_json()
 
 
+def test_tunnel_origin_pattern(make_client):
+    """Partage via un tunnel Cloudflare gratuit : adresse aléatoire acceptée par motif, rien d'autre."""
+    from starlette.websockets import WebSocketDisconnect
+
+    c = make_client(cors_origin_regex=r"https://[a-z0-9-]+\.trycloudflare\.com")
+    tunnel = "https://jolie-carte-du-mans.trycloudflare.com"
+    assert c.get("/api/routes", headers={"Origin": tunnel}).headers.get("access-control-allow-origin") == tunnel
+    with c.websocket_connect("/ws/live", headers={"Origin": tunnel}) as ws:
+        assert ws.receive_json()["type"] == "vehicles"
+    for bad in ("https://evil.trycloudflare.com.evil.example", "https://evil.example.com"):
+        assert "access-control-allow-origin" not in c.get("/api/routes", headers={"Origin": bad}).headers
+        with pytest.raises(WebSocketDisconnect):
+            with c.websocket_connect("/ws/live", headers={"Origin": bad}) as ws:
+                ws.receive_json()
+
+
 def test_websocket_requires_token(make_client):
     from starlette.websockets import WebSocketDisconnect
 

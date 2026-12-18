@@ -39,6 +39,21 @@ Autre particularité : dans `shapes.txt`, les tracés de **T1 et T2 relient les 
 
 Contrôle de fidélité (décembre 2026, comparaison avec la voirie OpenStreetMap, un point tous les 10 m) : tracés de tram affichés 100 % sur les voies (contre 72–81 % pour les tracés officiels schématiques) ; 153 tracés de bus sur 155 sans aucun passage de plus de 50 m hors voirie. Seule exception dans les données SETRAM : la ligne 161 (tracés 1610007/1610008), dont le `shapes.txt` revient d'École Louise Labé par un segment droit de 983 m à travers le quartier du Cadran et fait passer l'aller par le Bd du Général Patton. Ce tracé est **corrigé d'après le plan de ligne officiel SETRAM** : Av. Henri-Pierre Klotz → Rue de Degré → Rue de Saint-Aubin → École Louise Labé, dans les deux sens, posé sur les rues OpenStreetMap (écart médian 0,1 m, max 3,4 m, aucun passage hors voirie). La correction est stockée dans `backend/app/data/shape_overrides.json` (générée par `python scripts/build_shape_overrides.py`) et ne s'applique que tant que le tracé publié contient le segment erroné : si la SETRAM corrige ses données, son tracé reprend automatiquement la main. Les deux sens de la 161 s'affichent « → École Louise Labé » / « → Foresterie » (girouette officielle), car les courses publiées font toutes deux l'aller-retour complet.
 
+### Utiliser l'appli partout, gratuitement (sans domaine ni serveur)
+
+L'ordinateur sert de serveur et un **tunnel Cloudflare gratuit** (sans compte ni carte bancaire) lui donne une adresse `https://….trycloudflare.com` accessible depuis n'importe où, en 4G comprise. Le HTTPS permet aussi « Ma position » et l'installation sur l'écran d'accueil du téléphone.
+
+1. Installer `cloudflared` (une seule fois) : Windows `winget install --id Cloudflare.cloudflared`, macOS `brew install cloudflared`, Linux : paquet sur https://github.com/cloudflare/cloudflared/releases.
+2. Créer le fichier `backend/.env` avec ces deux lignes (adresses du tunnel acceptées, limite de débit relevée), puis lancer le backend comme dans le démarrage rapide, `uvicorn --factory app.main:create_app --port 8000` :
+   ```
+   CORS_ORIGIN_REGEX=https://[a-z0-9-]+\.trycloudflare\.com
+   RATE_LIMIT=600/minute
+   ```
+3. Construire et servir le frontend (autre terminal) : `cd frontend && npm ci && npm run build && npm run preview` (port 4173).
+4. Ouvrir le tunnel (troisième terminal) : `cloudflared tunnel --url http://localhost:4173`. L'adresse `https://….trycloudflare.com` affichée s'ouvre sur le téléphone.
+
+Limites : l'appli n'est joignable que tant que l'ordinateur et les trois commandes tournent ; l'adresse change à chaque relance du tunnel ; tout le trafic arrivant par le tunnel compte comme un seul client (6 connexions temps réel simultanées au maximum, d'où `RATE_LIMIT` relevé). Pour un usage perso ou entre amis, c'est suffisant.
+
 ### Mode démo (sans accès aux flux)
 
 Le mode démo génère un réseau **fictif** autour du Mans (2 trams, 3 bus) et simule les flux GTFS-RT : retards, avances, bouchons, courses supprimées et bus sans GPS. Un badge « DÉMO · données simulées » est affiché dans l'interface.
@@ -133,7 +148,7 @@ Si un flux échoue (timeout 5 s, erreur HTTP, protobuf invalide), la dernière d
 ## Tests
 
 ```bash
-cd backend && pytest                 # 65 tests : analyse, API, mode dégradé, sécurité, WebSocket
+cd backend && pytest                 # 66 tests : analyse, API, mode dégradé, sécurité, WebSocket
 cd frontend && npm test && npm run typecheck
 ```
 

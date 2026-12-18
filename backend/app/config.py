@@ -58,6 +58,9 @@ class Settings(BaseSettings):
 
     # --- Sécurité ---
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
+    # Origines supplémentaires acceptées par motif (ex. adresse aléatoire d'un tunnel Cloudflare gratuit) :
+    # CORS_ORIGIN_REGEX=https://[a-z0-9-]+\.trycloudflare\.com
+    cors_origin_regex: str | None = None
     rate_limit: str = "60/minute"
     rate_limit_storage_uri: str = "memory://"  # ex. redis://redis:6379 pour plusieurs workers
     api_access_token: str | None = None

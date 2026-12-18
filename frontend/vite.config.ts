@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const backend = process.env.BACKEND_URL ?? 'http://localhost:8000';
+// Partage gratuit sans domaine : tunnel Cloudflare (adresse aléatoire en *.trycloudflare.com), voir README
+const allowedHosts = ['.trycloudflare.com'];
 
 export default defineConfig({
   plugins: [
@@ -67,12 +69,14 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
+    allowedHosts,
     proxy: {
       '/api': { target: backend, changeOrigin: false },
       '/ws': { target: backend.replace(/^http/, 'ws'), ws: true },
     },
   },
   preview: {
+    allowedHosts,
     proxy: {
       '/api': { target: backend, changeOrigin: false },
       '/ws': { target: backend.replace(/^http/, 'ws'), ws: true },
