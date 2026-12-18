@@ -52,6 +52,16 @@ export class Shape {
     const [lo1, la1] = this.coords[hi];
     return { lon: lo0 + t * (lo1 - lo0), lat: la0 + t * (la1 - la0), bearing: bearing(la0, lo0, la1, lo1) };
   }
+
+  /** Comme `pointAt`, avec un cap lissé sur ±`span` mètres (évite les à-coups aux sommets du tracé). */
+  poseAt(d: number, span = 6): { lon: number; lat: number; bearing: number } {
+    const p = this.pointAt(d);
+    if (this.length < span * 2) return p;
+    const a = this.pointAt(Math.max(0, d - span));
+    const b = this.pointAt(Math.min(this.length, d + span));
+    if (a.lon === b.lon && a.lat === b.lat) return p;
+    return { lon: p.lon, lat: p.lat, bearing: bearing(a.lat, a.lon, b.lat, b.lon) };
+  }
 }
 
 export const easeOutCubic = (t: number) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;

@@ -34,6 +34,15 @@ export const DELAY_COLORS: Record<DelayClass, string> = {
   inconnu: '#94a3b8',
 };
 
+/** Variantes lumineuses des couleurs de retard pour les halos et bandeaux néon de la carte 3D. */
+export const DELAY_NEON: Record<DelayClass, string> = {
+  avance: '#3ba0ff',
+  a_l_heure: '#22e584',
+  leger_retard: '#ffb020',
+  retard: '#ff3b55',
+  inconnu: '#94a3b8',
+};
+
 export const DELAY_TEXT: Record<DelayClass, string> = {
   avance: 'En avance',
   a_l_heure: "À l'heure",

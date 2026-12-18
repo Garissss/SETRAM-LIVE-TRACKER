@@ -3,21 +3,22 @@
 Suivi en temps réel des bus et tramways SETRAM (Le Mans Métropole) : position exacte des véhicules, vitesse, ponctualité, prochains passages théoriques vs réels, correspondances et compte à rebours « Pars maintenant ».
 
 - **Backend** : Python 3.12 · FastAPI · GTFS / GTFS-RT · SQLite (WAL) · WebSocket
-- **Frontend** : React · TypeScript · Vite · Tailwind CSS · MapLibre GL JS · PWA installable et utilisable hors ligne
+- **Frontend** : React · TypeScript · Vite · Tailwind CSS · MapLibre GL JS · three.js (véhicules 3D) · PWA installable et utilisable hors ligne
+- **Données** : flux officiels SETRAM en direct (GTFS + GTFS-RT, transport.data.gouv.fr) branchés par défaut, aucune clé à fournir
 - **Déploiement** : Docker Compose · Caddy (HTTPS automatique, TLS 1.3)
 
 ---
 
-## Démarrage rapide (mode démo, sans accès aux flux)
+## Démarrage rapide (données réelles SETRAM)
 
-Le mode démo génère un réseau **fictif** autour du Mans (2 trams, 3 bus) et simule les flux GTFS-RT : retards, avances, bouchons, courses supprimées et bus sans GPS. Un badge « DÉMO · données simulées » est affiché dans l'interface.
+Les URLs des flux officiels sont configurées par défaut : au premier lancement, le backend télécharge le GTFS statique (~2,6 Mo, 65 lignes, ~1 550 arrêts) puis interroge les flux temps réel toutes les 15 s.
 
 ```bash
 # Backend
 cd backend
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-DEMO_MODE=true uvicorn --factory app.main:create_app --reload --port 8000
+uvicorn --factory app.main:create_app --reload --port 8000
 
 # Frontend (autre terminal)
 cd frontend
@@ -25,13 +26,28 @@ npm ci
 npm run dev            # http://localhost:5173 (proxy /api et /ws vers :8000)
 ```
 
+| Flux | Source |
+| --- | --- |
+| GTFS statique | `https://www.data.gouv.fr/api/1/datasets/r/dee9adc5-044c-4f68-9cd3-eefbdf7a6abd` (redirige vers l'export Mecatran `gtfs_setram_lmm_auto`) |
+| Positions des véhicules | `https://proxy.transport.data.gouv.fr/resource/setram-lemans-gtfs-rt-vehicle-position` |
+| Mises à jour des courses | `https://proxy.transport.data.gouv.fr/resource/setram-lemans-gtfs-rt-trip-update` |
+| Alertes | `https://proxy.transport.data.gouv.fr/resource/setram-lemans-gtfs-rt-service-alert` |
+
+Particularité du flux SETRAM : le champ `position.speed` est publié en **km/h** (la norme prévoit des m/s) ; `RT_SPEED_UNIT=kmh` (défaut) le prend en compte.
+
+### Mode démo (sans accès aux flux)
+
+Le mode démo génère un réseau **fictif** autour du Mans (2 trams, 3 bus) et simule les flux GTFS-RT : retards, avances, bouchons, courses supprimées et bus sans GPS. Un badge « DÉMO · données simulées » est affiché dans l'interface.
+
+```bash
+DEMO_MODE=true uvicorn --factory app.main:create_app --reload --port 8000
+```
+
 Documentation interactive de l'API : http://localhost:8000/api/docs
 
 ## Mise en production
 
-1. Copier `.env.example` en `.env` puis renseigner :
-   - `DOMAIN` (et `ACME_EMAIL`) ;
-   - les URLs des flux SETRAM, à copier depuis la fiche du jeu de données sur transport.data.gouv.fr : `GTFS_STATIC_URL` (archive `gtfs_setram_lmm_auto.zip`), `GTFS_RT_VEHICLE_POSITIONS_URL`, `GTFS_RT_TRIP_UPDATES_URL`, `GTFS_RT_ALERTS_URL`.
+1. Copier `.env.example` en `.env` puis renseigner `DOMAIN` (et `ACME_EMAIL`). Les URLs des flux SETRAM sont déjà renseignées ; une variable laissée vide garde la valeur par défaut.
 2. `docker compose up -d --build`
 
 Caddy obtient le certificat Let's Encrypt, n'accepte que TLS 1.3 et sert le frontend, `/api/*` et `/ws/*`. Le backend et le frontend ne sont pas exposés directement.
@@ -92,7 +108,10 @@ Si un flux échoue (timeout 5 s, erreur HTTP, protobuf invalide), la dernière d
 
 - **Zone du pouce** : barre d'onglets (Lignes, Rechercher, Favoris, Ma position) et tiroir coulissant en bas ; rien de critique en haut. Sur ordinateur, panneau latéral.
 - **Coup d'œil** : le tiroir replié affiche le compte à rebours du trajet actif ou du premier favori (« Pars maintenant », « Départ dans 03:15 », « Trop tard, vise le suivant dans 11 min »).
-- **Carte** : tracés aux couleurs des lignes (lignes non sélectionnées estompées), icônes tram (carré) / bus (rond) avec flèche orientée selon le cap et anneau coloré selon le retard ; glissement continu le long du tracé entre deux mises à jour ; noms d'arrêts secondaires masqués aux faibles zooms.
+- **Carte 3D « néon »** : style vectoriel sur mesure (tuiles OpenFreeMap / OpenStreetMap, gratuites et sans clé), ambiance nuit cyan-violet ou jour nacré, bâtiments extrudés, ciel et brume, vue inclinée à 58° (bouton 2D/3D, boussole, rotation à deux doigts).
+- **Véhicules 3D** (three.js, modèles procéduraux) : rames de tram articulées en 4 caisses qui épousent les courbes du tracé (pantographe, cabines aux deux bouts), bus à la couleur de leur ligne, vitrages éclairés la nuit, phares et feux arrière. Le bandeau lumineux du toit et le halo au sol prennent la couleur du retard (bleu avance · vert à l'heure · orange léger retard · rouge retard). Toutes les pièces sont instanciées : ~15 appels de dessin pour tout le réseau. Les véhicules glissent en continu le long du tracé et sont agrandis aux faibles zooms pour rester lisibles.
+- **Suivi** : caméra de poursuite qui pivote dans le sens de la marche, anneau de sélection pulsé, étiquettes « hologramme » flottantes avec le numéro de ligne.
+- Tracés aux couleurs des lignes avec halo néon (lignes non sélectionnées estompées), noms d'arrêts secondaires masqués aux faibles zooms.
 - **Filtres** : multi-sélection de lignes, « Tout afficher / Tout masquer / Trams uniquement / Mes favoris », filtre par sens.
 - **Domicile-travail** : profils (arrêt, lignes, direction, jours, plage horaire, temps de marche) qui ouvrent automatiquement la bonne fiche.
 - **Alertes** : notification locale quand le bus suivi est à moins de 3 min ou 500 m de l'arrêt ; correspondances surveillées ; bandeau perturbations filtré sur les lignes affichées.
@@ -110,10 +129,10 @@ Si un flux échoue (timeout 5 s, erreur HTTP, protobuf invalide), la dernière d
 ## Tests
 
 ```bash
-cd backend && pytest                 # 53 tests : analyse, API, mode dégradé, sécurité, WebSocket
+cd backend && pytest                 # 55 tests : analyse, API, mode dégradé, sécurité, WebSocket
 cd frontend && npm test && npm run typecheck
 ```
 
 ## Licence des données
 
-Données GTFS SETRAM issues de transport.data.gouv.fr (licence ODbL), créditées dans l’attribution de la carte. Fond de carte : © OpenStreetMap contributors, © CARTO.
+Données GTFS SETRAM issues de transport.data.gouv.fr (licence ODbL), créditées dans l’attribution de la carte. Fond de carte : tuiles OpenFreeMap, © OpenStreetMap contributors.

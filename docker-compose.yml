@@ -30,6 +30,8 @@ services:
       args:
         VITE_MAP_STYLE_LIGHT: ${VITE_MAP_STYLE_LIGHT:-}
         VITE_MAP_STYLE_DARK: ${VITE_MAP_STYLE_DARK:-}
+        VITE_MAP_TILES: ${VITE_MAP_TILES:-}
+        VITE_MAP_GLYPHS: ${VITE_MAP_GLYPHS:-}
     restart: unless-stopped
     read_only: true
     tmpfs: [/tmp, /var/cache/nginx]

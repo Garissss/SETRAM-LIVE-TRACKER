@@ -6,6 +6,8 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 ARG VITE_MAP_STYLE_LIGHT
 ARG VITE_MAP_STYLE_DARK
+ARG VITE_MAP_TILES
+ARG VITE_MAP_GLYPHS
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine

@@ -42,7 +42,7 @@ export default function App() {
   const dark = theme === 'dark' || (theme === 'system' && systemDark);
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
-    document.querySelector('meta[name="theme-color"]:not([media])')?.setAttribute('content', dark ? '#0b1220' : '#f8fafc');
+    document.querySelector('meta[name="theme-color"]:not([media])')?.setAttribute('content', dark ? '#060a17' : '#f8fafc');
   }, [dark]);
 
   // ----- données statiques
@@ -374,7 +374,7 @@ export default function App() {
   })();
 
   const tabBar = (
-    <nav className="flex h-[68px] shrink-0 items-stretch gap-1 border-t border-slate-200 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" aria-label="Navigation principale">
+    <nav className="flex h-[68px] shrink-0 items-stretch gap-1 border-t border-slate-200/70 bg-white/60 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-cyan-300/10 dark:bg-slate-950/40" aria-label="Navigation principale">
       {(
         [
           ['lines', '☰', 'Lignes'],
@@ -384,7 +384,7 @@ export default function App() {
       ).map(([t, icon, label]) => {
         const on = view.kind === 'tab' && view.tab === t && (desktop || snap !== 'peek');
         return (
-          <button key={t} type="button" onClick={() => openTab(t)} aria-current={on ? 'page' : undefined} className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-xs font-medium ${on ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300'}`}>
+          <button key={t} type="button" onClick={() => openTab(t)} aria-current={on ? 'page' : undefined} className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-xs font-medium ${on ? 'text-rose-600 dark:text-cyan-300 dark:[text-shadow:0_0_12px_rgba(103,232,249,0.6)]' : 'text-slate-600 dark:text-slate-300'}`}>
             <span className="text-xl leading-none" aria-hidden>
               {icon}
             </span>
@@ -402,7 +402,7 @@ export default function App() {
   );
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-slate-100 text-slate-900 dark:bg-[#0b1220] dark:text-slate-100">
+    <div className="fixed inset-0 overflow-hidden bg-slate-100 text-slate-900 dark:bg-[#060a17] dark:text-slate-100">
       <MapView
         dark={dark}
         network={network}
@@ -442,12 +442,15 @@ export default function App() {
       </div>
 
       {desktop ? (
-        <aside className="absolute inset-y-0 left-0 z-20 flex w-[400px] flex-col border-r border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900">
+        <aside className="glass-strong absolute inset-y-0 left-0 z-20 flex w-[400px] flex-col border-r border-white/60 shadow-[8px_0_40px_rgba(15,23,42,0.12)] dark:border-cyan-300/10 dark:shadow-[8px_0_50px_rgba(0,0,0,0.5)]">
           <header className="flex items-center gap-2 px-4 py-3">
-            <span className="text-lg font-extrabold tracking-tight">SETRAM Live</span>
-            <span className="rounded bg-rose-600 px-1.5 text-[11px] font-bold text-white">TEMPS RÉEL</span>
+            <span className="neon-text text-xl font-black tracking-tight">SETRAM Live</span>
+            <span className="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold tracking-[0.14em] text-emerald-700 ring-1 ring-emerald-500/30 dark:text-emerald-300">
+              <span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              TEMPS RÉEL
+            </span>
             <span className="ml-auto" />
-            <button type="button" className="h-9 rounded-full bg-slate-200 px-3 text-sm dark:bg-slate-800" onClick={() => setTheme(theme === 'system' ? (dark ? 'light' : 'dark') : theme === 'dark' ? 'light' : 'system')} aria-label="Changer de thème">
+            <button type="button" className="glass h-9 rounded-full px-3 text-sm" onClick={() => setTheme(theme === 'system' ? (dark ? 'light' : 'dark') : theme === 'dark' ? 'light' : 'system')} aria-label="Changer de thème">
               {theme === 'system' ? '◐ Auto' : theme === 'dark' ? '☾ Sombre' : '☀ Clair'}
             </button>
           </header>
@@ -520,7 +523,7 @@ function BottomSheet({ snap, onSnap, peek, tabBar, children }: { snap: Snap; onS
   };
 
   return (
-    <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col rounded-t-3xl bg-slate-50 shadow-[0_-8px_30px_rgba(0,0,0,0.18)] dark:bg-slate-900">
+    <div className="glass-strong absolute inset-x-0 bottom-0 z-20 flex flex-col rounded-t-3xl border-t border-white/70 shadow-[0_-8px_30px_rgba(0,0,0,0.18)] dark:border-cyan-300/15 dark:shadow-[0_-10px_50px_rgba(0,0,0,0.55)]">
       <div
         className="flex h-7 shrink-0 cursor-grab touch-none items-center justify-center"
         onPointerDown={onDown}
@@ -531,7 +534,7 @@ function BottomSheet({ snap, onSnap, peek, tabBar, children }: { snap: Snap; onS
         aria-label={snap === 'peek' ? 'Ouvrir le panneau' : 'Agrandir ou réduire le panneau'}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSnap(snap === 'peek' ? 'half' : snap === 'half' ? 'full' : 'peek')}
       >
-        <span className="h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-600" />
+        <span className="h-1.5 w-10 rounded-full bg-slate-300 dark:bg-cyan-200/30" />
       </div>
       <div className={`overflow-y-auto overscroll-contain px-4 ${dragH == null ? 'transition-[height] duration-200 ease-out' : ''}`} style={{ height: h - 28 + (snap === 'peek' && dragH == null ? 0 : 0) }}>
         {snap === 'peek' && dragH == null ? peek : children}
@@ -564,7 +567,7 @@ function PeekCountdown({ fav, walkS, routeFilter, headsign, label, onOpen }: { f
 function StatusPill({ mode, online, degraded, lastUpdated, demo, loadError }: { mode: string; online: boolean; degraded: boolean; lastUpdated: number | null; demo: boolean; loadError: string | null }) {
   const now = useNow(1000);
   let text: string | null = null;
-  let cls = 'bg-white/90 text-slate-700 dark:bg-slate-800/90 dark:text-slate-200';
+  let cls = 'glass text-slate-700 dark:text-slate-200';
   if (!online || mode === 'offline') {
     text = 'Hors ligne — tracés en cache, horaires non actualisés';
     cls = 'bg-slate-800 text-white';
@@ -583,7 +586,7 @@ function StatusPill({ mode, online, degraded, lastUpdated, demo, loadError }: { 
         </div>
       ) : (
         <div className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums shadow ${cls}`} role="status">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          <span className="live-dot h-2 w-2 rounded-full bg-emerald-400" />
           {mode === 'ws' ? 'Direct' : 'Actualisation 15 s'}
           {lastUpdated ? ` · ${ageLabel(now - lastUpdated)}` : ''}
         </div>
@@ -634,7 +637,7 @@ function AlertsBanner({ alerts, routes }: { alerts: Alert[]; routes: RouteInfo[]
 function TokenGate({ onDone }: { onDone: () => void }) {
   const [t, setT] = useState('');
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-slate-100 p-6 dark:bg-[#0b1220] dark:text-slate-100">
+    <div className="flex min-h-dvh items-center justify-center bg-slate-100 p-6 dark:bg-[#060a17] dark:text-slate-100">
       <form
         className="w-full max-w-sm space-y-3 rounded-3xl bg-white p-6 shadow dark:bg-slate-900"
         onSubmit={(e) => {

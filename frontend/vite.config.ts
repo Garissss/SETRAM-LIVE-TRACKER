@@ -47,7 +47,13 @@ export default defineConfig({
             options: { cacheName: 'slt-departures', networkTimeoutSeconds: 4, expiration: { maxEntries: 30, maxAgeSeconds: 3600 } },
           },
           {
-            urlPattern: ({ url }) => url.hostname.endsWith('cartocdn.com') || url.hostname.endsWith('openfreemap.org'),
+            // TileJSON : pointe vers la version courante des tuiles, on la revalide à chaque ouverture
+            urlPattern: ({ url }) => url.hostname === 'tiles.openfreemap.org' && url.pathname === '/planet',
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'slt-basemap-meta', expiration: { maxEntries: 4 } },
+          },
+          {
+            urlPattern: ({ url }) => url.hostname.endsWith('openfreemap.org'),
             handler: 'CacheFirst',
             options: {
               cacheName: 'slt-basemap',
@@ -66,11 +72,17 @@ export default defineConfig({
       '/ws': { target: backend.replace(/^http/, 'ws'), ws: true },
     },
   },
+  preview: {
+    proxy: {
+      '/api': { target: backend, changeOrigin: false },
+      '/ws': { target: backend.replace(/^http/, 'ws'), ws: true },
+    },
+  },
   build: {
     target: 'es2022',
     sourcemap: false,
     chunkSizeWarningLimit: 1200,
     // MapLibre dans un bloc séparé : mis en cache durablement entre deux versions de l'application
-    rolldownOptions: { output: { advancedChunks: { groups: [{ name: 'maplibre', test: /node_modules[\\/]maplibre-gl/ }, { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }] } } },
+    rolldownOptions: { output: { advancedChunks: { groups: [{ name: 'maplibre', test: /node_modules[\\/]maplibre-gl/ }, { name: 'three', test: /node_modules[\\/]three[\\/]/ }, { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }] } } },
   },
 });
