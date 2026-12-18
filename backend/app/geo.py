@@ -111,3 +111,40 @@ class Polyline:
         lat = self.lats[i] + t * (self.lats[i + 1] - self.lats[i])
         lon = self.lons[i] + t * (self.lons[i + 1] - self.lons[i])
         return lat, lon, bearing_deg(self.lats[i], self.lons[i], self.lats[i + 1], self.lons[i + 1])
+
+
+def simplify(lats: list[float], lons: list[float], tolerance_m: float = 1.0) -> tuple[list[float], list[float]]:
+    """Douglas-Peucker (itératif) : retire les points à moins de `tolerance_m` de la ligne simplifiée.
+
+    À 1 m, la géométrie est visuellement identique et la longueur quasi inchangée, mais les tracés
+    denses (un point tous les 2–4 m en ligne droite) s'allègent fortement.
+    """
+    n = len(lats)
+    if n < 3:
+        return list(lats), list(lons)
+    lat0 = math.radians(sum(lats) / n)
+    ky = math.pi / 180 * EARTH_RADIUS_M
+    kx = ky * math.cos(lat0)
+    xs = [lo * kx for lo in lons]
+    ys = [la * ky for la in lats]
+    keep = [False] * n
+    keep[0] = keep[-1] = True
+    stack = [(0, n - 1)]
+    while stack:
+        i, j = stack.pop()
+        dx, dy = xs[j] - xs[i], ys[j] - ys[i]
+        seg2 = dx * dx + dy * dy
+        best, idx = -1.0, -1
+        for k in range(i + 1, j):
+            if seg2 == 0:
+                d = math.hypot(xs[k] - xs[i], ys[k] - ys[i])
+            else:
+                t = max(0.0, min(1.0, ((xs[k] - xs[i]) * dx + (ys[k] - ys[i]) * dy) / seg2))
+                d = math.hypot(xs[k] - xs[i] - t * dx, ys[k] - ys[i] - t * dy)
+            if d > best:
+                best, idx = d, k
+        if best > tolerance_m:
+            keep[idx] = True
+            stack.append((i, idx))
+            stack.append((idx, j))
+    return [la for la, k in zip(lats, keep) if k], [lo for lo, k in zip(lons, keep) if k]

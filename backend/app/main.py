@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import unicodedata
 from collections import Counter
 from contextlib import asynccontextmanager
-from typing import Annotated, Any
+from typing import Annotated, Any, Callable
 
 import httpx
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import Response
 
 from .config import Settings, get_settings
 from .engine import Engine
@@ -97,18 +99,22 @@ def build_router() -> APIRouter:
         g = engine.static
         if route_id not in g.routes:
             raise HTTPException(404, "Ligne inconnue")
-        return _route_geojson(engine, route_id)
+        return _cached_json(g, ("shape", route_id), lambda: _route_geojson(engine, route_id))
 
     @r.get("/network", tags=["réseau"])
     async def network(engine: EngineDep, routes: str | None = Query(None, max_length=2000)) -> dict[str, Any]:
         """Tous les tracés en une seule requête (mis en cache hors-ligne par la PWA)."""
         wanted = parse_routes(routes)
         g = engine.static
-        features = []
-        for rid in g.routes:
-            if wanted is None or rid in wanted:
-                features.extend(_route_geojson(engine, rid)["features"])
-        return {"type": "FeatureCollection", "features": features, "static_hash": g.meta.get("source_hash", "")[:12]}
+
+        def build() -> dict[str, Any]:
+            features = []
+            for rid in g.routes:
+                if wanted is None or rid in wanted:
+                    features.extend(_route_geojson(engine, rid)["features"])
+            return {"type": "FeatureCollection", "features": features, "static_hash": g.meta.get("source_hash", "")[:12]}
+
+        return _cached_json(g, ("network", tuple(sorted(wanted)) if wanted else None), build)
 
     @r.get("/vehicles", tags=["temps réel"])
     async def vehicles(engine: EngineDep, routes: str | None = Query(None, max_length=2000)) -> dict[str, Any]:
@@ -264,6 +270,19 @@ def _stop_light(engine: Engine, s) -> dict[str, Any]:
         "wheelchair": {1: True, 2: False}.get(s.wheelchair),
         "routes": list(engine.static.routes_at_stop(s.id)),
     }
+
+
+# Réponses statiques (tracés) sérialisées une fois par version du GTFS : plusieurs centaines de Ko de JSON
+# (cache rattaché à l'objet StaticGTFS : libéré avec lui lors de la mise à jour quotidienne)
+def _cached_json(static: Any, key: Any, build: Callable[[], Any]) -> Response:
+    per_version: dict[Any, bytes] = static.__dict__.setdefault("_api_json_cache", {})
+    body = per_version.get(key)
+    if body is None:
+        if len(per_version) > 256:  # filtres de lignes arbitraires : borne mémoire
+            per_version.clear()
+        body = json.dumps(build(), separators=(",", ":"), ensure_ascii=False).encode()
+        per_version[key] = body
+    return Response(content=body, media_type="application/json")
 
 
 def _route_geojson(engine: Engine, route_id: str) -> dict[str, Any]:

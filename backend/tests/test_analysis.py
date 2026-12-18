@@ -169,3 +169,15 @@ def test_parse_vehicles_speed_unit():
     e.vehicle.position.speed = 30
     assert parse_vehicles(feed, speed_factor=1.0)[0].speed_kmh == 30  # flux SETRAM : km/h
     assert parse_vehicles(feed)[0].speed_kmh == pytest.approx(108)  # norme : m/s
+
+
+def test_simplify_keeps_shape_and_length():
+    from app.geo import simplify
+
+    # Ligne droite très dense puis virage : les points alignés disparaissent, l'angle reste
+    lats = [48.0] * 101 + [48.0 + 0.0001 * k for k in range(1, 51)]
+    lons = [0.2 + 0.00004 * k for k in range(101)] + [0.204] * 50
+    slat, slon = simplify(lats, lons, 1.0)
+    assert len(slat) == 3
+    assert (slat[1], slon[1]) == (48.0, 0.2 + 0.00004 * 100)
+    assert Polyline(slat, slon).cum[-1] == pytest.approx(Polyline(lats, lons).cum[-1], rel=1e-6)

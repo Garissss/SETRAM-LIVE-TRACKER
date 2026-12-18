@@ -131,7 +131,7 @@ Si un flux échoue (timeout 5 s, erreur HTTP, protobuf invalide), la dernière d
 ## Tests
 
 ```bash
-cd backend && pytest                 # 59 tests : analyse, API, mode dégradé, sécurité, WebSocket
+cd backend && pytest                 # 60 tests : analyse, API, mode dégradé, sécurité, WebSocket
 cd frontend && npm test && npm run typecheck
 ```
 

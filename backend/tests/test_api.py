@@ -22,7 +22,9 @@ def test_routes_and_shape(client):
     kinds = [f["properties"]["kind"] for f in shape["features"]]
     assert "shape" in kinds and "direction" in kinds
     line = next(f for f in shape["features"] if f["properties"]["kind"] == "shape")
-    assert line["geometry"]["type"] == "LineString" and len(line["geometry"]["coordinates"]) == 5
+    coords = line["geometry"]["coordinates"]
+    assert line["geometry"]["type"] == "LineString" and coords[0] == [0.17, 48.0] and coords[-1] == [0.1968, 48.0]
+    assert client.get("/api/routes/T1/shape").content == client.get("/api/routes/T1/shape").content  # réponse en cache
     assert client.get("/api/routes/NOPE/shape").status_code == 404
     assert len(client.get("/api/network").json()["features"]) == 4
 

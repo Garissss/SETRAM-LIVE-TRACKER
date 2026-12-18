@@ -8,7 +8,7 @@ import { api, type Network, type RouteInfo, type StopLight, type Vehicle } from 
 import { DELAY_NEON } from '../lib/format';
 import { Shape, easeOutCubic } from '../lib/geo';
 import { LABELS_BEFORE, OVERLAY_BEFORE, buildMapStyle, offlineStyle } from '../lib/mapStyle';
-import { Vehicles3DLayer, type Pose, type Vehicle3D } from '../lib/vehicles3d';
+import type { Pose, Vehicle3D, Vehicles3DLayer } from '../lib/vehicles3d';
 
 // Fond de carte : style néon intégré (tuiles OpenFreeMap), ou style externe si configuré.
 const STYLE_LIGHT = import.meta.env.VITE_MAP_STYLE_LIGHT || '';
@@ -385,10 +385,14 @@ export default function MapView(props: Props) {
     );
 
     // Véhicules 3D (three.js) — partagent le tampon de profondeur avec les bâtiments extrudés
-    const l3d = new Vehicles3DLayer(frame3d);
-    l3d.setDark(dark);
-    layer3d.current = l3d;
-    map.addLayer(l3d, labels);
+    // three.js chargé à la demande : la carte 2D s'affiche sans attendre le moteur 3D
+    import('../lib/vehicles3d').then(({ Vehicles3DLayer: Layer }) => {
+      if (mapRef.current !== map || !map.getLayer('veh-hit') || map.getLayer('vehicles-3d')) return; // style remplacé entre-temps
+      const l3d = new Layer(frame3d);
+      l3d.setDark(propsRef.current.dark);
+      layer3d.current = l3d;
+      map.addLayer(l3d, labels && map.getLayer(labels) ? labels : 'veh-hit');
+    });
 
     // Zone cliquable invisible + étiquette flottante du numéro de ligne
     map.addLayer({

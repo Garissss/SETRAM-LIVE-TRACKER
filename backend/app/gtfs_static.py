@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Iterable, Iterator
 from zoneinfo import ZoneInfo
 
-from .geo import Polyline, haversine_m
+from .geo import Polyline, haversine_m, simplify
 from .tracks import DEFAULT_TRACKS, TrackGraph, is_coarse
 
 log = logging.getLogger(__name__)
@@ -327,6 +327,11 @@ class StaticGTFS:
 
         if tracks_path is not None:
             g._refine_tram_shapes(tracks_path)
+        # Simplification à 1 m : même géométrie pour le calcul (backend) et l'animation (carte), payload allégé
+        for sid, sh in list(g.shapes.items()):
+            lats, lons = simplify(sh.lats, sh.lons, 1.0)
+            if len(lats) < len(sh.lats):
+                g.shapes[sid] = Polyline(lats, lons)
 
         # Tracés synthétiques si shapes.txt est absent
         for t in g.trips.values():

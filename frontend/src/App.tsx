@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, getToken, onAuthRequired, setToken, type Alert, type Departure, type GeocodeResult, type Health, type Network, type RouteInfo, type StopLight, type VehicleDetail } from './lib/api';
 import { ageLabel } from './lib/format';
 import { haversine } from './lib/geo';
 import { useLive, useNow } from './lib/live';
 import { activeCommute, uid, useStored, type ArrivalWatch, type CommuteProfile, type FavoriteStop, type ThemePref, type TransferWatch } from './lib/storage';
-import MapView, { type MapFocus } from './components/MapView';
+import type { MapFocus } from './components/MapView';
+// Carte (MapLibre + three.js, ~430 Ko compressés) chargée après l'interface : premier affichage rapide en 4G
+const MapView = lazy(() => import('./components/MapView'));
 import LinesPanel from './components/LinesPanel';
 import SearchPanel from './components/SearchPanel';
 import FavoritesPanel, { TransferCard, favoriteWalkS } from './components/FavoritesPanel';
@@ -403,6 +405,7 @@ export default function App() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-100 text-slate-900 dark:bg-[#060a17] dark:text-slate-100">
+      <Suspense fallback={<div className="absolute inset-0 animate-pulse bg-slate-200 dark:bg-[#0a1022]" aria-hidden />}>
       <MapView
         dark={dark}
         network={network}
@@ -420,6 +423,7 @@ export default function App() {
         onStopClick={(s) => openStop(s)}
         onUserPan={() => setFollow(false)}
       />
+      </Suspense>
 
       {/* Bandeaux d'information (non critiques) en haut */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-center gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:left-[400px]">
