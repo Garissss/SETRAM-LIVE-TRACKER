@@ -27,7 +27,15 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      # Dépôt au format SHA-256 : actions/checkout ne sait pas le récupérer, git clone si
+      - name: Code source
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" src
+          shopt -s dotglob && mv src/* . && rmdir src
+          git log -1 --format='%h %s'
 
       - uses: actions/setup-node@v4
         with:
@@ -69,10 +77,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="Appli Android SETRAM Live — build ${GITHUB_RUN_NUMBER} ($(git rev-parse --short HEAD)). Sur le téléphone : télécharger SETRAM-Live.apk puis l'ouvrir pour l'installer."
+          notes="Appli Android SETRAM Live — build ${GITHUB_RUN_NUMBER} ($(git rev-parse --short=10 HEAD)). Sur le téléphone : télécharger SETRAM-Live.apk puis l'ouvrir pour l'installer."
           if gh release view android >/dev/null 2>&1; then
             gh release upload android SETRAM-Live.apk --clobber
             gh release edit android --notes "$notes"
           else
-            gh release create android SETRAM-Live.apk --title "Appli Android" --notes "$notes" --prerelease
+            gh release create android SETRAM-Live.apk --title "Appli Android" --notes "$notes" --prerelease --target "$GITHUB_REF_NAME"
           fi
