@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     gtfs_rt_alerts_url: str = "https://proxy.transport.data.gouv.fr/resource/setram-lemans-gtfs-rt-service-alert"
     # Unité du champ `position.speed` : la norme dit m/s, mais le flux SETRAM publie des km/h.
     rt_speed_unit: Literal["kmh", "ms"] = "kmh"
+    # Voies de tram OpenStreetMap (scripts/build_tram_tracks.py) ; vide = tracés SETRAM bruts
+    tram_tracks_path: Path | None = Path(__file__).parent / "data" / "osm_tram_tracks.json"
 
     # --- Ingestion ---
     rt_poll_interval_s: float = 15.0

@@ -23,6 +23,7 @@ from typing import Iterable, Iterator
 from zoneinfo import ZoneInfo
 
 from .geo import Polyline, haversine_m
+from .tracks import DEFAULT_TRACKS, TrackGraph, is_coarse
 
 log = logging.getLogger(__name__)
 
@@ -292,7 +293,7 @@ class StaticGTFS:
 
     # ------------------------------------------------------------------ load
     @classmethod
-    def load(cls, db_path: Path, tz: ZoneInfo) -> "StaticGTFS":
+    def load(cls, db_path: Path, tz: ZoneInfo, tracks_path: Path | None = DEFAULT_TRACKS) -> "StaticGTFS":
         g = cls(db_path=db_path, tz=tz)
         con = g._con()
         g.meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
@@ -324,6 +325,9 @@ class StaticGTFS:
         for (route_id, direction), (_c, trip_id) in best_trip.items():
             g.route_stops.setdefault(route_id, {})[direction] = [st.stop_id for st in g.stop_times(trip_id)]
 
+        if tracks_path is not None:
+            g._refine_tram_shapes(tracks_path)
+
         # Tracés synthétiques si shapes.txt est absent
         for t in g.trips.values():
             if not t.shape_id or t.shape_id not in g.shapes:
@@ -345,6 +349,27 @@ class StaticGTFS:
             extra={"routes": len(g.routes), "stops": len(g.stops), "trips": len(g.trips), "shapes": len(g.shapes)},
         )
         return g
+
+    def _refine_tram_shapes(self, tracks_path: Path) -> None:
+        """Recale sur les voies OpenStreetMap les tracés de tram schématiques (lignes droites entre stations)."""
+        tram_shapes: dict[str, str] = {}
+        for t in self.trips.values():
+            r = self.routes.get(t.route_id)
+            if r and r.is_tram and t.shape_id in self.shapes and t.shape_id not in tram_shapes:
+                if is_coarse(self.shapes[t.shape_id]):
+                    tram_shapes[t.shape_id] = t.id
+        if not tram_shapes:
+            return
+        graph = TrackGraph.load(tracks_path)
+        if graph is None:
+            log.warning("Voies de tram OSM absentes : tracés de tram schématiques conservés")
+            return
+        for shape_id, trip_id in tram_shapes.items():
+            stops = [(self.stops[st.stop_id].lat, self.stops[st.stop_id].lon) for st in self.stop_times(trip_id) if st.stop_id in self.stops]
+            res = graph.route_through(stops)
+            if res:
+                self.shapes[shape_id] = res[0]
+                log.info("Tracé de tram recalé sur les voies", extra={"shape_id": shape_id, "legs": f"{res[1]}/{len(stops) - 1}"})
 
     def _con(self) -> sqlite3.Connection:
         con = getattr(self._local, "con", None)

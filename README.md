@@ -35,6 +35,8 @@ npm run dev            # http://localhost:5173 (proxy /api et /ws vers :8000)
 
 Particularité du flux SETRAM : le champ `position.speed` est publié en **km/h** (la norme prévoit des m/s) ; `RT_SPEED_UNIT=kmh` (défaut) le prend en compte.
 
+Autre particularité : dans `shapes.txt`, les tracés de **T1 et T2 relient les stations en ligne droite** (segments jusqu'à 700 m), si bien que les rames coupaient à travers les immeubles. Au chargement, le backend les recale sur les vraies voies de tram OpenStreetMap (`backend/app/data/osm_tram_tracks.json`, 27 Ko, ODbL) : plus court chemin sur le graphe des voies entre deux arrêts consécutifs, avec repli sur le segment d'origine si un tronçon ne peut être recalé. Le fichier se régénère avec `python scripts/build_tram_tracks.py` (à faire seulement si le réseau de tram change). Les tracés de bus publiés sont détaillés et utilisés tels quels.
+
 ### Mode démo (sans accès aux flux)
 
 Le mode démo génère un réseau **fictif** autour du Mans (2 trams, 3 bus) et simule les flux GTFS-RT : retards, avances, bouchons, courses supprimées et bus sans GPS. Un badge « DÉMO · données simulées » est affiché dans l'interface.
@@ -129,7 +131,7 @@ Si un flux échoue (timeout 5 s, erreur HTTP, protobuf invalide), la dernière d
 ## Tests
 
 ```bash
-cd backend && pytest                 # 55 tests : analyse, API, mode dégradé, sécurité, WebSocket
+cd backend && pytest                 # 59 tests : analyse, API, mode dégradé, sécurité, WebSocket
 cd frontend && npm test && npm run typecheck
 ```
 

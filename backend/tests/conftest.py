@@ -195,6 +195,7 @@ def make_settings(tmp_path, **kw) -> Settings:
         cache_ttl_s=0,
         log_level="WARNING",
         rt_speed_unit="ms",
+        tram_tracks_path=None,  # réseau fictif : pas de recalage sur les voies du Mans
     )
     base.update(kw)
     return Settings(**base)
