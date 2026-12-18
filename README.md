@@ -39,7 +39,32 @@ Autre particularité : dans `shapes.txt`, les tracés de **T1 et T2 relient les 
 
 Contrôle de fidélité (décembre 2026, comparaison avec la voirie OpenStreetMap, un point tous les 10 m) : tracés de tram affichés 100 % sur les voies (contre 72–81 % pour les tracés officiels schématiques) ; 153 tracés de bus sur 155 sans aucun passage de plus de 50 m hors voirie. Seule exception dans les données SETRAM : la ligne 161 (tracés 1610007/1610008), dont le `shapes.txt` revient d'École Louise Labé par un segment droit de 983 m à travers le quartier du Cadran et fait passer l'aller par le Bd du Général Patton. Ce tracé est **corrigé d'après le plan de ligne officiel SETRAM** : Av. Henri-Pierre Klotz → Rue de Degré → Rue de Saint-Aubin → École Louise Labé, dans les deux sens, posé sur les rues OpenStreetMap (écart médian 0,1 m, max 3,4 m, aucun passage hors voirie). La correction est stockée dans `backend/app/data/shape_overrides.json` (générée par `python scripts/build_shape_overrides.py`) et ne s'applique que tant que le tracé publié contient le segment erroné : si la SETRAM corrige ses données, son tracé reprend automatiquement la main. Les deux sens de la 161 s'affichent « → École Louise Labé » / « → Foresterie » (girouette officielle), car les courses publiées font toutes deux l'aller-retour complet.
 
-### Utiliser l'appli partout, gratuitement (sans domaine ni serveur)
+## Appli Android (APK) avec un serveur maison
+
+L'appli Android contient toute l'interface (carte 3D, lignes, favoris…) et récupère le temps réel auprès d'**un serveur à vous** : un vieux PC qui fait tourner le backend. Tout est gratuit, sans nom de domaine ni abonnement.
+
+**1. Le serveur (vieux PC, à faire une fois)**
+
+- *Linux* (Debian 12+, Ubuntu 24.04+, Raspberry Pi OS 12+ ; conseillé, idéal pour un vieux PC) :
+  ```bash
+  git clone https://github.com/garissss/setram-live-tracker.git && cd setram-live-tracker
+  sudo bash deploy/serveur-maison/installer-linux.sh
+  ```
+  Le script installe le backend comme service (il redémarre tout seul avec le PC), puis installe [Tailscale](https://tailscale.com) (compte gratuit) et active **Tailscale Funnel**, qui donne au PC une adresse https **fixe** du type `https://mon-pc.tail1234.ts.net`, joignable de partout, sans toucher à la box. La première fois, ouvrez les liens affichés (connexion du PC à Tailscale, activation de Funnel). À la fin, le script affiche l'adresse à saisir dans l'appli. Mise à jour : `git pull` puis relancer le script. Réglages : `/etc/setram-live.env` ; journal : `journalctl -u setram-live -f`.
+- *Windows 10/11* : installer [Python 3.11+](https://www.python.org) (cocher « Add python.exe to PATH ») et [Tailscale](https://tailscale.com/download), télécharger le dépôt, puis double-cliquer sur `deploy\serveur-maison\demarrer-windows.bat` (laisser la fenêtre ouverte ; pour un démarrage automatique, raccourci dans `shell:startup`).
+
+Le PC doit rester allumé et connecté. Le backend consomme peu (≈ 150 Mo de mémoire).
+
+**2. L'appli sur le téléphone**
+
+- Télécharger **`SETRAM-Live.apk`** depuis la page [Releases → android](https://github.com/garissss/setram-live-tracker/releases/tag/android) du dépôt (construit automatiquement par GitHub Actions à chaque modification du frontend), l'ouvrir et autoriser l'installation (« sources inconnues »).
+- Au premier lancement, saisir l'adresse du serveur (celle affichée par le script). Elle reste modifiable dans *Favoris → Affichage → Serveur*.
+- Facultatif : pour intégrer l'adresse dans l'APK, créer la variable de dépôt `SERVER_URL` (Settings → Secrets and variables → Actions → Variables) et relancer le workflow *Appli Android*.
+- Les mises à jour de l'APK s'installent par-dessus la version précédente (même clé de signature, `frontend/android/app/setram-live.keystore`). Cette clé est publique dans le dépôt : elle convient à un usage personnel ; pour diffuser l'appli, signez avec votre propre clé (variables `ANDROID_KEYSTORE*`, voir `frontend/android/app/build.gradle`).
+
+Construire l'APK soi-même : Node 24, JDK 21 et SDK Android, puis `cd frontend && npm ci && npm run build && npx cap sync android && cd android && ./gradlew assembleRelease`.
+
+### Ouvrir la version web sur le téléphone (tunnel Cloudflare temporaire)
 
 L'ordinateur sert de serveur et un **tunnel Cloudflare gratuit** (sans compte ni carte bancaire) lui donne une adresse `https://….trycloudflare.com` accessible depuis n'importe où, en 4G comprise. Le HTTPS permet aussi « Ma position » et l'installation sur l'écran d'accueil du téléphone.
 
@@ -148,7 +173,7 @@ Si un flux échoue (timeout 5 s, erreur HTTP, protobuf invalide), la dernière d
 ## Tests
 
 ```bash
-cd backend && pytest                 # 66 tests : analyse, API, mode dégradé, sécurité, WebSocket
+cd backend && pytest                 # 68 tests : analyse, API, mode dégradé, sécurité, WebSocket
 cd frontend && npm test && npm run typecheck
 ```
 
