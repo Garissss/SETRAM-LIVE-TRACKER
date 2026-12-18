@@ -1,0 +1,78 @@
+# Construit l'appli Android (APK) et la publie dans la release « android » du dépôt :
+# https://github.com/<propriétaire>/<dépôt>/releases/tag/android → SETRAM-Live.apk
+#
+# Adresse du serveur intégrée à l'APK (facultatif, modifiable ensuite dans l'appli) :
+# Settings → Secrets and variables → Actions → Variables → SERVER_URL (ex. https://mon-pc.tail1234.ts.net)
+name: Appli Android
+
+on:
+  push:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Interface web
+        env:
+          VITE_SERVER_URL: ${{ vars.SERVER_URL }}
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+
+      - name: APK signé
+        working-directory: frontend/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/SETRAM-Live.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SETRAM-Live-apk
+          path: SETRAM-Live.apk
+
+      - name: Publication (release « android »)
+        if: github.event_name == 'workflow_dispatch' || github.ref_name == github.event.repository.default_branch
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Appli Android SETRAM Live — build ${GITHUB_RUN_NUMBER} ($(git rev-parse --short HEAD)). Sur le téléphone : télécharger SETRAM-Live.apk puis l'ouvrir pour l'installer."
+          if gh release view android >/dev/null 2>&1; then
+            gh release upload android SETRAM-Live.apk --clobber
+            gh release edit android --notes "$notes"
+          else
+            gh release create android SETRAM-Live.apk --title "Appli Android" --notes "$notes" --prerelease
+          fi

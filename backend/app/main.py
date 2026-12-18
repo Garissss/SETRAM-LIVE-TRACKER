@@ -33,6 +33,10 @@ from .security import (
 
 log = logging.getLogger("setram")
 
+# Origines de l'appli mobile (Capacitor : Android sert l'interface depuis https://localhost, iOS depuis
+# capacitor://localhost). Toujours acceptées : l'appli installée parle directement au serveur.
+APP_ORIGINS = ("https://localhost", "capacitor://localhost")
+
 ID_RE = re.compile(r"^[A-Za-z0-9_\-:.]{1,64}$")
 IdParam = Annotated[str, Path(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_\-:.]+$")]
 
@@ -379,7 +383,7 @@ def create_app(
     origin_re = re.compile(settings.cors_origin_regex) if settings.cors_origin_regex else None
 
     def origin_allowed(origin: str) -> bool:
-        return origin in settings.cors_origins or bool(origin_re and origin_re.fullmatch(origin))
+        return origin in settings.cors_origins or origin in APP_ORIGINS or bool(origin_re and origin_re.fullmatch(origin))
 
     @app.websocket("/ws/live")
     async def ws_live(websocket: WebSocket) -> None:
@@ -391,7 +395,7 @@ def create_app(
             await websocket.close(code=4401)
             return
         ip = client_ip(websocket.scope, settings.trust_proxy_headers)
-        if ws_counts[ip] >= 6:
+        if ws_counts[ip] >= settings.ws_max_per_ip:
             await websocket.close(code=4429)
             return
         try:
@@ -454,7 +458,7 @@ def create_app(
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origins,
+        allow_origins=[*settings.cors_origins, *APP_ORIGINS],
         allow_origin_regex=settings.cors_origin_regex,
         allow_credentials=False,
         allow_methods=["GET"],

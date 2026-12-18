@@ -22,6 +22,9 @@ interface Props {
   onRemoveCommute: (id: string) => void;
   onRemoveTransfer: (id: string) => void;
   onResetToken: (() => void) | null;
+  /** Appli Android : adresse du serveur utilisé (null dans la version web) */
+  server: string | null;
+  onChangeServer: () => void;
 }
 
 export function favoriteWalkS(f: FavoriteStop, userPos: { lat: number; lon: number } | null): number | null {
@@ -161,6 +164,14 @@ export default function FavoritesPanel(p: Props) {
         <p className="mt-2 text-xs text-slate-500">
           Favoris, trajets et préférences restent sur cet appareil. Aucune position n’est transmise ni enregistrée par le serveur.
         </p>
+        {p.server !== null && (
+          <p className="mt-2 text-xs text-slate-500">
+            Serveur : <span className="break-all">{p.server || 'non configuré'}</span>{' '}
+            <button type="button" className="underline" onClick={p.onChangeServer}>
+              Changer
+            </button>
+          </p>
+        )}
         {p.onResetToken && (
           <button type="button" className="mt-2 text-xs text-slate-500 underline" onClick={p.onResetToken}>
             Oublier le jeton d’accès

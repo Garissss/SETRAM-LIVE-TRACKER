@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     # CORS_ORIGIN_REGEX=https://[a-z0-9-]+\.trycloudflare\.com
     cors_origin_regex: str | None = None
     rate_limit: str = "60/minute"
+    # Connexions temps réel simultanées par adresse IP. Derrière un tunnel (Tailscale Funnel, Cloudflare),
+    # tous les téléphones arrivent par la même adresse locale : relever cette limite (ex. 50)
+    ws_max_per_ip: int = Field(6, ge=1, le=1000)
     rate_limit_storage_uri: str = "memory://"  # ex. redis://redis:6379 pour plusieurs workers
     api_access_token: str | None = None
     trust_proxy_headers: bool = False

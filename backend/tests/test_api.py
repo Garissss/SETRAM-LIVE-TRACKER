@@ -244,6 +244,25 @@ def test_tunnel_origin_pattern(make_client):
                 ws.receive_json()
 
 
+def test_mobile_app_origin_allowed(client):
+    """L'appli Android (Capacitor, origine https://localhost) appelle l'API et le WebSocket directement."""
+    app = "https://localhost"
+    assert client.get("/api/routes", headers={"Origin": app}).headers.get("access-control-allow-origin") == app
+    with client.websocket_connect("/ws/live", headers={"Origin": app}) as ws:
+        assert ws.receive_json()["type"] == "vehicles"
+
+
+def test_websocket_limit_per_ip_is_configurable(make_client):
+    from starlette.websockets import WebSocketDisconnect
+
+    c = make_client(ws_max_per_ip=1)
+    with c.websocket_connect("/ws/live", headers={"Origin": ORIGIN}) as ws1:
+        assert ws1.receive_json()["type"] == "vehicles"
+        with pytest.raises(WebSocketDisconnect):
+            with c.websocket_connect("/ws/live", headers={"Origin": ORIGIN}) as ws2:
+                ws2.receive_json()
+
+
 def test_websocket_requires_token(make_client):
     from starlette.websockets import WebSocketDisconnect
 

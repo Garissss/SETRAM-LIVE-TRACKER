@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, getToken, onAuthRequired, setToken, type Alert, type Departure, type GeocodeResult, type Health, type Network, type RouteInfo, type StopLight, type VehicleDetail } from './lib/api';
+import { api, getServer, getToken, isNative, needsServer, onAuthRequired, setToken, type Alert, type Departure, type GeocodeResult, type Health, type Network, type RouteInfo, type StopLight, type VehicleDetail } from './lib/api';
+import { ServerGate } from './components/ServerGate';
 import { ageLabel } from './lib/format';
 import { haversine } from './lib/geo';
 import { useLive, useNow } from './lib/live';
@@ -51,12 +52,14 @@ export default function App() {
   const [routes, setRoutes] = useState<RouteInfo[]>([]);
   const [network, setNetwork] = useState<Network | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
+  const [serverSetup, setServerSetup] = useState(needsServer);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [online, setOnline] = useState(navigator.onLine);
 
   const loadStatic = useCallback(async () => {
+    if (needsServer()) return;
     try {
       const [r, n] = await Promise.all([api<RouteInfo[]>('/api/routes'), api<Network>('/api/network')]);
       setRoutes(r);
@@ -139,6 +142,31 @@ export default function App() {
   const [view, setView] = useState<View>({ kind: 'tab', tab: 'lines' });
   const [snap, setSnap] = useState<Snap>('peek');
   const [follow, setFollow] = useState(false);
+
+  // Appli Android : le bouton « retour » du téléphone ferme la fiche ouverte au lieu de quitter l'appli
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  useEffect(() => {
+    if (!isNative()) return;
+    let remove: (() => void) | undefined;
+    let cancelled = false;
+    import('@capacitor/app').then(({ App: NativeApp }) =>
+      NativeApp.addListener('backButton', () => {
+        const v = viewRef.current;
+        if (v.kind !== 'tab' || v.tab !== 'lines') {
+          setView({ kind: 'tab', tab: 'lines' });
+          setFollow(false);
+        } else NativeApp.minimizeApp();
+      }).then((h) => {
+        if (cancelled) h.remove();
+        else remove = () => void h.remove();
+      }),
+    );
+    return () => {
+      cancelled = true;
+      remove?.();
+    };
+  }, []);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const focusOn = (lat: number, lon: number, zoom?: number) => setFocus({ key: Date.now(), lat, lon, zoom });
 
@@ -270,6 +298,7 @@ export default function App() {
   const bottomPadding = desktop ? 0 : sheetHeight + TABBAR_PX;
   const leftPadding = desktop ? 400 : 0;
 
+  if (serverSetup) return <ServerGate onDone={() => location.reload()} onCancel={getServer() ? () => setServerSetup(false) : undefined} />;
   if (authRequired) return <TokenGate onDone={() => location.reload()} />;
 
   const content = (() => {
@@ -352,6 +381,8 @@ export default function App() {
             onRemoveCommute={(id) => setCommutes((cs) => cs.filter((x) => x.id !== id))}
             onRemoveTransfer={(id) => setTransfers((ts) => ts.filter((t) => t.id !== id))}
             onResetToken={getToken() ? () => (setToken(''), location.reload()) : null}
+            server={isNative() ? getServer() : null}
+            onChangeServer={() => setServerSetup(true)}
           />
         );
     }

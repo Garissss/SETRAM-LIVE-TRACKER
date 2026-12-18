@@ -1,6 +1,6 @@
 // Flux temps réel : WebSocket avec reconnexion, repli automatique sur polling REST.
 import { useEffect, useRef, useState } from 'react';
-import { api, getToken, routesParam, type LivePayload } from './api';
+import { api, getToken, routesParam, wsBase, type LivePayload } from './api';
 
 export type LiveMode = 'connecting' | 'ws' | 'poll' | 'offline';
 
@@ -32,8 +32,7 @@ export function useLive(routes: string[] | null) {
 
     const connect = () => {
       if (closed) return;
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      const url = new URL(`${proto}://${location.host}/ws/live`);
+      const url = new URL('/ws/live', wsBase());
       const r = routesParam(routesRef.current);
       if (r) url.searchParams.set('routes', r);
       const token = getToken();

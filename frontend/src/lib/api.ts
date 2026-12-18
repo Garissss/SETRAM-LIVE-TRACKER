@@ -1,4 +1,6 @@
 // Client de l'API backend. Le navigateur n'appelle jamais directement les serveurs Open Data.
+// Version web : le backend est servi à la même adresse. Appli Android : l'adresse du serveur (le PC
+// qui fait tourner le backend) est fixée à la compilation (VITE_SERVER_URL) ou saisie dans l'appli.
 
 export type DelayClass = 'avance' | 'a_l_heure' | 'leger_retard' | 'retard' | 'inconnu';
 export type VehicleState = 'EN_MOUVEMENT' | 'ARRET_COMMERCIAL' | 'RALENTI' | 'IMMOBILISE_TRAFIC' | 'INCONNU';
@@ -195,8 +197,39 @@ export const onAuthRequired = (fn: Listener) => {
   return () => authListeners.delete(fn);
 };
 
+const SERVER_KEY = 'slt.server';
+type CapacitorGlobal = { isNativePlatform?: () => boolean };
+/** Vrai dans l'appli Android (Capacitor), faux dans un navigateur. */
+export const isNative = () => Boolean((window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor?.isNativePlatform?.());
+export const normalizeServer = (s: string) => {
+  let v = s.trim().replace(/\/+$/, '');
+  if (v && !/^https?:\/\//i.test(v)) v = `https://${v}`;
+  return v;
+};
+export const getServer = (): string => localStorage.getItem(SERVER_KEY) || normalizeServer(import.meta.env.VITE_SERVER_URL ?? '');
+export const setServer = (s: string) => (s ? localStorage.setItem(SERVER_KEY, normalizeServer(s)) : localStorage.removeItem(SERVER_KEY));
+/** L'appli Android ne sait pas encore où trouver le serveur. */
+export const needsServer = () => isNative() && !getServer();
+export const apiBase = () => getServer() || window.location.origin;
+export const wsBase = () => apiBase().replace(/^http/i, 'ws');
+
+/** Teste qu'une adresse répond bien comme un serveur SETRAM Live (pour l'écran de configuration). */
+export async function probeServer(server: string, timeoutMs = 8000): Promise<boolean> {
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(new URL('/api/health', normalizeServer(server)), { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+    const body = await res.json();
+    return typeof body?.status === 'string';
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function api<T>(path: string, params?: Record<string, string | number | undefined>, signal?: AbortSignal): Promise<T> {
-  const url = new URL(path, window.location.origin);
+  const url = new URL(path, apiBase());
   for (const [k, v] of Object.entries(params ?? {})) if (v !== undefined && v !== '') url.searchParams.set(k, String(v));
   const headers: Record<string, string> = { Accept: 'application/json' };
   const token = getToken();
