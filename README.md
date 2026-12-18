@@ -37,7 +37,7 @@ Particularité du flux SETRAM : le champ `position.speed` est publié en **km/h*
 
 Autre particularité : dans `shapes.txt`, les tracés de **T1 et T2 relient les stations en ligne droite** (segments jusqu'à 700 m), si bien que les rames coupaient à travers les immeubles. Au chargement, le backend les recale sur les vraies voies de tram OpenStreetMap (`backend/app/data/osm_tram_tracks.json`, 27 Ko, ODbL) : plus court chemin sur le graphe des voies entre deux arrêts consécutifs, avec repli sur le segment d'origine si un tronçon ne peut être recalé. Le fichier se régénère avec `python scripts/build_tram_tracks.py` (à faire seulement si le réseau de tram change). Les tracés de bus publiés sont utilisés tels quels (simplifiés à 1 m près pour alléger la carte, écart invisible). Une ligne **sans tracé officiel** (ex. FLEXSOIR, transport à la demande) n'est pas dessinée : aucun tracé n'est inventé ; ses véhicules restent affichés à leur position GPS.
 
-Contrôle de fidélité (décembre 2026, comparaison avec la voirie OpenStreetMap, un point tous les 10 m) : tracés de tram affichés 100 % sur les voies (contre 72–81 % pour les tracés officiels schématiques) ; 153 tracés de bus sur 155 sans aucun passage de plus de 50 m hors voirie. Exception connue dans les données SETRAM : la ligne scolaire 161 (tracés 1610007/1610008) contient un segment droit d'environ 1 km à travers le quartier du Cadran.
+Contrôle de fidélité (décembre 2026, comparaison avec la voirie OpenStreetMap, un point tous les 10 m) : tracés de tram affichés 100 % sur les voies (contre 72–81 % pour les tracés officiels schématiques) ; 153 tracés de bus sur 155 sans aucun passage de plus de 50 m hors voirie. Seule exception dans les données SETRAM : la ligne 161 (tracés 1610007/1610008), dont le `shapes.txt` revient d'École Louise Labé par un segment droit de 983 m à travers le quartier du Cadran et fait passer l'aller par le Bd du Général Patton. Ce tracé est **corrigé d'après le plan de ligne officiel SETRAM** : Av. Henri-Pierre Klotz → Rue de Degré → Rue de Saint-Aubin → École Louise Labé, dans les deux sens, posé sur les rues OpenStreetMap (écart médian 0,1 m, max 3,4 m, aucun passage hors voirie). La correction est stockée dans `backend/app/data/shape_overrides.json` (générée par `python scripts/build_shape_overrides.py`) et ne s'applique que tant que le tracé publié contient le segment erroné : si la SETRAM corrige ses données, son tracé reprend automatiquement la main. Les deux sens de la 161 s'affichent « → École Louise Labé » / « → Foresterie » (girouette officielle), car les courses publiées font toutes deux l'aller-retour complet.
 
 ### Mode démo (sans accès aux flux)
 
@@ -133,7 +133,7 @@ Si un flux échoue (timeout 5 s, erreur HTTP, protobuf invalide), la dernière d
 ## Tests
 
 ```bash
-cd backend && pytest                 # 61 tests : analyse, API, mode dégradé, sécurité, WebSocket
+cd backend && pytest                 # 65 tests : analyse, API, mode dégradé, sécurité, WebSocket
 cd frontend && npm test && npm run typecheck
 ```
 

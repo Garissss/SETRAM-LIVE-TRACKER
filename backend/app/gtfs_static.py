@@ -23,6 +23,7 @@ from typing import Iterable, Iterator
 from zoneinfo import ZoneInfo
 
 from .geo import Polyline, haversine_m, simplify
+from .shape_overrides import DEFAULT_OVERRIDES, apply_shape_overrides
 from .tracks import DEFAULT_TRACKS, TrackGraph, is_coarse
 
 log = logging.getLogger(__name__)
@@ -281,6 +282,7 @@ class StaticGTFS:
     trip_bounds: dict[str, tuple[int, int]] = field(default_factory=dict)
     route_stops: dict[str, dict[int, list[str]]] = field(default_factory=dict)
     route_shapes: dict[str, set[str]] = field(default_factory=dict)
+    route_headsigns: dict[str, dict[int, str]] = field(default_factory=dict)
     meta: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -293,7 +295,13 @@ class StaticGTFS:
 
     # ------------------------------------------------------------------ load
     @classmethod
-    def load(cls, db_path: Path, tz: ZoneInfo, tracks_path: Path | None = DEFAULT_TRACKS) -> "StaticGTFS":
+    def load(
+        cls,
+        db_path: Path,
+        tz: ZoneInfo,
+        tracks_path: Path | None = DEFAULT_TRACKS,
+        overrides_path: Path | None = DEFAULT_OVERRIDES,
+    ) -> "StaticGTFS":
         g = cls(db_path=db_path, tz=tz)
         con = g._con()
         g.meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
@@ -324,7 +332,18 @@ class StaticGTFS:
                 best_trip[key] = (c, t.id)
         for (route_id, direction), (_c, trip_id) in best_trip.items():
             g.route_stops.setdefault(route_id, {})[direction] = [st.stop_id for st in g.stop_times(trip_id)]
+            # Direction = nom du terminus. Course aller-retour (ex. 161, qui revient à son point de départ dans
+            # les deux sens) : on prend la girouette officielle si elle désigne un arrêt desservi (terminus d'aller)
+            stops = g.route_stops[route_id][direction]
+            names = [g.stops[s].name for s in stops if s in g.stops]
+            label = names[-1] if names else ""
+            headsign = g.trips[trip_id].headsign
+            if names and names[0] == names[-1] and headsign in names[1:-1]:
+                label = headsign
+            g.route_headsigns.setdefault(route_id, {})[direction] = label
 
+        # Tracés officiels erronés (ex. ligne 161) : corrigés d'après le plan de ligne SETRAM
+        apply_shape_overrides(g.shapes, overrides_path)
         if tracks_path is not None:
             g._refine_tram_shapes(tracks_path)
         # Simplification à 1 m : même géométrie pour le calcul (backend) et l'animation (carte), payload allégé

@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     rt_speed_unit: Literal["kmh", "ms"] = "kmh"
     # Voies de tram OpenStreetMap (scripts/build_tram_tracks.py) ; vide = tracés SETRAM bruts
     tram_tracks_path: Path | None = Path(__file__).parent / "data" / "osm_tram_tracks.json"
+    # Corrections de tracés officiels erronés, calquées sur les plans de ligne SETRAM (ex. ligne 161)
+    shape_overrides_path: Path | None = Path(__file__).parent / "data" / "shape_overrides.json"
 
     # --- Ingestion ---
     rt_poll_interval_s: float = 15.0

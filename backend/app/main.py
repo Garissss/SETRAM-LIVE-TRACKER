@@ -75,11 +75,7 @@ def build_router() -> APIRouter:
         g = engine.static
         out = []
         for rt_ in sorted(g.routes.values(), key=lambda x: engine._route_sort(x.id)):
-            dirs = g.route_stops.get(rt_.id, {})
-            headsigns = {}
-            for d, stops in dirs.items():
-                if stops:
-                    headsigns[str(d)] = g.stops[stops[-1]].name if stops[-1] in g.stops else ""
+            headsigns = {str(d): h for d, h in g.route_headsigns.get(rt_.id, {}).items()}
             out.append(
                 {
                     "route_id": rt_.id,
@@ -310,7 +306,7 @@ def _route_geojson(engine: Engine, route_id: str) -> dict[str, Any]:
                     "kind": "direction",
                     "route_id": route_id,
                     "direction_id": direction,
-                    "headsign": g.stops[stop_ids[-1]].name if stop_ids and stop_ids[-1] in g.stops else "",
+                    "headsign": g.route_headsigns.get(route_id, {}).get(direction, ""),
                     "stops": [
                         {"stop_id": sid, "name": g.stops[sid].name, "lat": g.stops[sid].lat, "lon": g.stops[sid].lon}
                         for sid in stop_ids

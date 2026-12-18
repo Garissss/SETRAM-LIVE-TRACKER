@@ -85,6 +85,7 @@ class Engine:
         # Le simulateur de démo respecte la norme (m/s) ; le flux SETRAM réel publie des km/h.
         # Voies OSM pour recaler les tracés de tram schématiques (sans objet pour le réseau fictif de démo)
         self._tracks_path = None if settings.demo_mode else settings.tram_tracks_path
+        self._overrides_path = None if settings.demo_mode else settings.shape_overrides_path
         self._speed_factor = 3.6 if (settings.rt_speed_unit == "ms" or settings.demo_mode) else 1.0
         self.static: StaticGTFS | None = None
         self.snap = Snapshot()
@@ -102,7 +103,7 @@ class Engine:
         db = self.settings.db_path
         if db.exists():
             try:
-                self.static = await asyncio.to_thread(StaticGTFS.load, db, self.tz, self._tracks_path)
+                self.static = await asyncio.to_thread(StaticGTFS.load, db, self.tz, self._tracks_path, self._overrides_path)
                 self._static_etag = self.static.meta.get("etag") or None
             except Exception:  # base corrompue : on la reconstruit
                 log.exception("Base GTFS locale illisible, réimport")
@@ -177,7 +178,7 @@ class Engine:
             return False
         db: Path = self.settings.db_path
         await asyncio.to_thread(import_zip_to_sqlite, data, db, digest)
-        new_static = await asyncio.to_thread(StaticGTFS.load, db, self.tz, self._tracks_path)
+        new_static = await asyncio.to_thread(StaticGTFS.load, db, self.tz, self._tracks_path, self._overrides_path)
         new_static.meta["etag"] = etag or ""
         old, self.static = self.static, new_static
         if old:
