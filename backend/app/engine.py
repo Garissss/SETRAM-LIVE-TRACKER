@@ -82,6 +82,8 @@ class Engine:
         self.settings = settings
         self.source = source
         self.tz = ZoneInfo(settings.timezone)
+        # Le simulateur de démo respecte la norme (m/s) ; le flux SETRAM réel publie des km/h.
+        self._speed_factor = 3.6 if (settings.rt_speed_unit == "ms" or settings.demo_mode) else 1.0
         self.static: StaticGTFS | None = None
         self.snap = Snapshot()
         self.tracks: dict[str, an.VehicleTrack] = {}
@@ -134,6 +136,14 @@ class Engine:
 
     async def _static_scheduler(self) -> None:
         """Vérifie le GTFS statique chaque jour à l'heure configurée (04:00 par défaut)."""
+        retry_s = 30.0
+        while self.static is None:  # premier import raté : on réessaie avec un backoff (30 s → 15 min)
+            await asyncio.sleep(retry_s)
+            try:
+                await self.refresh_static(force=True)
+            except Exception:
+                log.exception("Échec de l'import du GTFS statique")
+            retry_s = min(retry_s * 2, 900.0)
         while True:
             now = datetime.now(self.tz)
             target = now.replace(hour=self.settings.static_refresh_hour, minute=0, second=0, microsecond=0)
@@ -206,7 +216,7 @@ class Engine:
             if tu_feed is not None:
                 self.snap.trip_updates = {tu.trip_id: tu for tu in parse_trip_updates(tu_feed)}
             if vp_feed is not None:
-                self._ingest_vehicles(parse_vehicles(vp_feed))
+                self._ingest_vehicles(parse_vehicles(vp_feed, speed_factor=self._speed_factor))
             else:
                 self._prune_vehicles()
             self._ghost_cache = None

@@ -194,6 +194,7 @@ def make_settings(tmp_path, **kw) -> Settings:
         rate_limit="1000/minute",
         cache_ttl_s=0,
         log_level="WARNING",
+        rt_speed_unit="ms",
     )
     base.update(kw)
     return Settings(**base)

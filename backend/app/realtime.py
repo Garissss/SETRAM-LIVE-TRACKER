@@ -96,7 +96,7 @@ def parse_feed(data: bytes) -> rt.FeedMessage:
     return msg
 
 
-def parse_vehicles(feed: rt.FeedMessage, max_future_s: float = 120.0) -> list[RawVehicle]:
+def parse_vehicles(feed: rt.FeedMessage, max_future_s: float = 120.0, speed_factor: float = 3.6) -> list[RawVehicle]:
     header_ts = float(feed.header.timestamp or time.time())
     now = time.time()
     out: list[RawVehicle] = []
@@ -123,7 +123,7 @@ def parse_vehicles(feed: rt.FeedMessage, max_future_s: float = 120.0) -> list[Ra
                 lat=pos.latitude,
                 lon=pos.longitude,
                 bearing=pos.bearing if pos.HasField("bearing") else None,
-                speed_kmh=pos.speed * 3.6 if pos.HasField("speed") else None,
+                speed_kmh=pos.speed * speed_factor if pos.HasField("speed") else None,
                 timestamp=ts,
                 current_stop_sequence=v.current_stop_sequence if v.HasField("current_stop_sequence") else None,
                 stop_id=v.stop_id or None,
@@ -232,7 +232,7 @@ class HttpFeedSource:
             headers={"User-Agent": "setram-live-tracker/1.1 (+open-data client)"},
         )
         # Le GTFS statique est volumineux : délai de lecture plus large, connexion toujours stricte.
-        self._static_timeout = httpx.Timeout(60.0, connect=timeout_s)
+        self._static_timeout = httpx.Timeout(60.0, connect=max(timeout_s, 20.0))
 
     async def fetch_realtime(self, kind: str) -> bytes | None:
         url = self.urls.get(kind)

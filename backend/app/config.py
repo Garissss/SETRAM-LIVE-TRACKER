@@ -7,20 +7,28 @@ from functools import lru_cache
 from pathlib import Path
 
 from pydantic import Field, field_validator
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # env_ignore_empty : une variable vide (ex. « GTFS_STATIC_URL= ») garde la valeur par défaut
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", env_ignore_empty=True)
 
     # --- Flux Open Data (transport.data.gouv.fr) ---
     # URLs à copier depuis la fiche du jeu de données SETRAM sur transport.data.gouv.fr
-    gtfs_static_url: str = Field(default="", description="URL de l'archive GTFS statique (gtfs_setram_lmm_auto.zip)")
-    gtfs_rt_vehicle_positions_url: str = ""
-    gtfs_rt_trip_updates_url: str = ""
-    gtfs_rt_alerts_url: str = ""
+    # Valeurs par défaut : jeu de données officiel SETRAM (Le Mans Métropole), licence ODbL.
+    # https://transport.data.gouv.fr/datasets/gtfs-du-reseau-des-transports-bus-et-tramway-setram-circulant-sur-le-territoire-le-mans-metropole
+    gtfs_static_url: str = Field(
+        default="https://www.data.gouv.fr/api/1/datasets/r/dee9adc5-044c-4f68-9cd3-eefbdf7a6abd",
+        description="URL de l'archive GTFS statique (gtfs_setram_lmm_auto.zip)",
+    )
+    gtfs_rt_vehicle_positions_url: str = "https://proxy.transport.data.gouv.fr/resource/setram-lemans-gtfs-rt-vehicle-position"
+    gtfs_rt_trip_updates_url: str = "https://proxy.transport.data.gouv.fr/resource/setram-lemans-gtfs-rt-trip-update"
+    gtfs_rt_alerts_url: str = "https://proxy.transport.data.gouv.fr/resource/setram-lemans-gtfs-rt-service-alert"
+    # Unité du champ `position.speed` : la norme dit m/s, mais le flux SETRAM publie des km/h.
+    rt_speed_unit: Literal["kmh", "ms"] = "kmh"
 
     # --- Ingestion ---
     rt_poll_interval_s: float = 15.0

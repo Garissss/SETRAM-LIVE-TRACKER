@@ -142,3 +142,30 @@ def test_settings_parse_env_lists(monkeypatch):
     assert s.api_access_token is None
     monkeypatch.setenv("CORS_ORIGINS", '["https://c.example"]')
     assert Settings(_env_file=None).cors_origins == ["https://c.example"]
+
+
+def test_settings_default_to_official_setram_feeds(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("GTFS_STATIC_URL", "")  # variable vide dans .env : la valeur par défaut est conservée
+    s = Settings(_env_file=None)
+    assert s.gtfs_static_url.startswith("https://www.data.gouv.fr/")
+    assert "setram-lemans-gtfs-rt-vehicle-position" in s.gtfs_rt_vehicle_positions_url
+    assert s.rt_speed_unit == "kmh"
+
+
+def test_parse_vehicles_speed_unit():
+    from google.transit import gtfs_realtime_pb2 as rt
+
+    from app.realtime import parse_vehicles
+
+    feed = rt.FeedMessage()
+    feed.header.gtfs_realtime_version = "2.0"
+    e = feed.entity.add()
+    e.id = "1"
+    e.vehicle.vehicle.id = "1001"
+    e.vehicle.position.latitude = 48.0
+    e.vehicle.position.longitude = 0.2
+    e.vehicle.position.speed = 30
+    assert parse_vehicles(feed, speed_factor=1.0)[0].speed_kmh == 30  # flux SETRAM : km/h
+    assert parse_vehicles(feed)[0].speed_kmh == pytest.approx(108)  # norme : m/s
