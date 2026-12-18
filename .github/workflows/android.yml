@@ -49,7 +49,14 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - uses: android-actions/setup-android@v3
+      # SDK Android déjà présent sur la machine GitHub : licences acceptées, la plateforme manquante
+      # est téléchargée par Gradle au besoin
+      - name: SDK Android
+        working-directory: .
+        run: |
+          SDKM="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | sort -V | tail -1)/sdkmanager"
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install "platforms;android-37" >/dev/null || echo "plateforme 37 : laissée à Gradle"
 
       - name: Interface web
         env:
